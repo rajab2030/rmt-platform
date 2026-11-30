@@ -726,3 +726,88 @@ present and no broken link — no hygiene fix was made this run.
    (suggested 2026-11-16); Self-Hosted Weekly's audience overlaps directly
    with the `homelab` topic and CAP-14's "govern your own homelab automation"
    framing, and submission needs no credentials beyond a public form.
+
+## 2026-11-30
+
+**Repo:** rajab2030/rmt-platform
+**Description:** Policy checks, approval holds, and execution evidence for AI-agent actions. Includes a local Git-tag walkthrough.
+**Last push:** 2026-11-29T01:43:35Z
+
+| Metric | Value |
+|---|---|
+| Stars | 0 |
+| Forks | 2 |
+| Topics | agent-governance, ai-agents, ai-governance, audit-trail, control-plane, devops-automation, homelab, llm-agents, policy-engine, risk-management (all 10 expected topics present) |
+
+Traffic data (trailing 14-day window, 2026-11-15 through 2026-11-28 — `gh api`
+was reachable again this run):
+
+| Metric (trailing 14 days) | Value |
+|---|---|
+| Views | 4 (3 unique visitors) |
+| Clones | 347 (124 unique cloners) |
+| Top referrers | none recorded |
+| Top popular paths | `/rajab2030/rmt-platform` ("Overview"); `docs/RMT_GUARANTEES.md`; `docs/RMT_THREAT_MODEL.md`; `tools/claude-code-guard/README.md` — each 1 view / 1 unique |
+
+**Deltas vs. prior entry (2026-11-23):**
+
+- Stars: 0 → 0 (no change, twelve consecutive tracked weeks now)
+- Forks: 2 → 2 (no change)
+- Views (trailing 14d): 5 (4 unique) → 4 (3 unique) — down slightly, back in
+  the same low-single-digit range seen most weeks before 2026-11-23's spike.
+- Clones (trailing 14d): 208 (78 unique) → 347 (124 unique) — up roughly 67%
+  on total clones and 59% on unique cloners, the highest clone figures this
+  log has recorded. The lone referrer (github.com) from last entry dropped to
+  none recorded this week, so there is still no non-GitHub traffic source
+  evidence behind the clone volume — consistent with the CI/bot/mirror
+  explanation flagged repeatedly since 2026-10-12 rather than a real surge in
+  interest.
+- Popular paths: the exact same four paths as last entry (Overview,
+  `RMT_GUARANTEES.md`, `RMT_THREAT_MODEL.md`, `tools/claude-code-guard/README.md`),
+  each still at 1 view / 1 unique — the first time this log has seen the same
+  specific path set repeat across two consecutive weeks, which reads more
+  like one recurring automated crawler/indexer hitting a fixed set of pages
+  than two different human visitors landing on the same four documents.
+
+Repo-side, this was a quiet week for application code — all of `#10`-`#38`
+on `master` since the 2026-11-23 entry are Dependabot version bumps (npm,
+pip, GitHub Actions, the quickstart Python base image, the Dozzle container
+image) — but two non-Dependabot commits shipped a real, visible change: the
+project adopted an **official RMT logo** for the first time (`docs(brand):
+adopt official RMT logo` and `docs(brand): add vector (SVG) RMT logo`,
+2026-11-24). `docs/assets/brand/` now holds the master image, banner,
+square marks, and a vector SVG cropped from the owner-supplied original; the
+README (English and Arabic), the project website header, and both HTML
+pages' favicons/apple-touch-icons were updated to use it. No backend,
+frontend application, or Core file changed. This is the first time the
+project has had a consistent visual identity across the README, the website,
+and browser tab icons rather than no logo at all. A spot check of
+README-referenced files and links (LICENSE, README.ar.md,
+GETTING_STARTED.md, the demo GIF/transcript, the new brand assets
+themselves, `docs/index.html`/`docs/agent-action-audit-trail.html`,
+`docs/site.css`, the showcase/local-trial READMEs, `AGENT_API.md`,
+`RMT_GUARANTEES.md`, `RMT_THREAT_MODEL.md`) and repo topics found everything
+present and no broken reference — no hygiene fix was made this run.
+
+**Suggested next actions (outside GitHub):**
+
+1. **Re-attach the new banner image to the already-written social copy
+   before posting it.** `docs/promotion/social-posts.md`'s `## LinkedIn` and
+   `## Community introduction` sections still point only at
+   `docs/assets/agent-governance-demo.gif` as the attachment — written
+   2026-09-18, before the project had any logo at all. Now that
+   `docs/assets/brand/rmt-logo-banner.jpg` exists (added this week), pairing
+   it as a header image alongside (not instead of) the demo GIF gives the
+   same zero-extra-writing post copy a more polished, recognizable look the
+   first time it's actually published — no prior week's suggestion has
+   pointed at this, since the asset didn't exist until 2026-11-24.
+2. **Submit RMT to the `awesome-selfhosted/awesome-selfhosted` list via PR**
+   (https://github.com/awesome-selfhosted/awesome-selfhosted) — a large,
+   actively-maintained curated list whose audience and categories
+   (self-hosted infrastructure, monitoring/automation tooling) line up
+   directly with the repo's `homelab` topic and CAP-14's "govern your own
+   homelab automation" story. Distinct from the two agent/LLMOps-focused
+   awesome-lists already suggested (`tensorchord/Awesome-LLMOps` 2026-11-02,
+   `e2b-dev/awesome-ai-agents` 2026-11-09) and from the newsletter
+   submissions already suggested (DevOps Weekly 2026-11-16, Self-Hosted
+   Weekly 2026-11-23) — a PR-based discovery channel not yet tried.
