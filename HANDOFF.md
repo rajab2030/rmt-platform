@@ -19,8 +19,32 @@ Read `RMT_CONTEXT.md` first, then this file.
 
 **Dependabot (owner-authorized).** Merged (squash) #41 Dozzle v11.4.3 →
 v11.5.0, #42 `actions/setup-python` 7.1.0, #43 npm minor/patch (3 updates),
-#44 Python minor/patch (6 updates); each was green on its branch. The live
-frontend was not rebuilt.
+#44 Python minor/patch (6 updates); each was green on its branch.
+
+**Live frontend redeployed (owner-authorized, `DEPLOY.md` §2.1).** The previous
+live release was `releases/4bb73a2eb7c1` (2026-09-16, built from a commit no
+longer on master; matches `88986ae`), so this ships every frontend change
+since: RMT design system / tab bar / safer container actions (`783736e`),
+CAP-13 incident explainer (`bbca393`), security hardening (`0ad220e`), and the
+dependency bumps (incl. TypeScript 7). Built at `b804358` (`npm ci`, lint 0
+errors / 3 existing `set-state-in-effect` warnings, `npm run build`, Caddyfile
+validates); the owner installed `releases/b8043584d354` and switched
+`current` to it at 2026-12-03 13:40 UTC.
+- Caddyfile install + reload skipped: repo `deploy/Caddyfile` differs from
+  `/etc/caddy/Caddyfile` only by a comment and the position of the
+  `default_bind` block; `file_server` follows the `current` link per request.
+- Verified (via `--resolve rmt.homelab.lan:443:192.168.223.128`; the name does
+  not resolve on the VM itself, and checks used `-k`): `/` serves the new
+  `index.html` (`<div id="root"></div>`, `index-etvXlk7h.js`,
+  `index-u1uGFnhm.css`), new JS asset 200, live release files identical to
+  `frontend/dist`, `/config` and `/health` OK through the proxy,
+  `/budget/budgets` 401 without a token.
+- Release directories are owned by `rmt-lab`, not root as `DEPLOY.md` intends
+  (`cp -a dist/.` copies the ownership of `dist` onto the release directory);
+  the previous release has the same ownership, and both are read-only
+  (`a=rX`).
+- Rollback: point `current` back at
+  `/var/lib/rmt-control-center/frontend/releases/4bb73a2eb7c1` (kept).
 
 **Backend venv reinstalled + service restarted (owner-authorized).** The live
 `backend/.venv` was reinstalled from `requirements.lock.txt` (pydantic 2.14.4,
