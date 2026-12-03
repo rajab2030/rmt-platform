@@ -39,10 +39,13 @@ validates); the owner installed `releases/b8043584d354` and switched
   `index-u1uGFnhm.css`), new JS asset 200, live release files identical to
   `frontend/dist`, `/config` and `/health` OK through the proxy,
   `/budget/budgets` 401 without a token.
-- Release directories are owned by `rmt-lab`, not root as `DEPLOY.md` intends
-  (`cp -a dist/.` copies the ownership of `dist` onto the release directory);
-  the previous release has the same ownership, and both are read-only
-  (`a=rX`).
+- Release ownership fixed: both release directories had been owned by
+  `rmt-lab`, not root as `DEPLOY.md` intends (`cp -a dist/.` copied the
+  ownership of `dist` onto the release directory). The owner ran
+  `chown -R root:root` on `4bb73a2eb7c1` and `b8043584d354`; verified no
+  non-root-owned files remain, both stay read-only (`a=rX`), and the site
+  still serves the new release. `DEPLOY.md` §2.1 now copies with
+  `cp -a --no-preserve=ownership` so future releases are root-owned.
 - Rollback: point `current` back at
   `/var/lib/rmt-control-center/frontend/releases/4bb73a2eb7c1` (kept).
 

@@ -179,7 +179,7 @@ release_id=$(git -C <repo-root> rev-parse --short=12 HEAD)
 release_dir=/var/lib/rmt-control-center/frontend/releases/$release_id
 readlink /var/lib/rmt-control-center/frontend/current || true
 sudo install -d -o root -g root -m 0755 "$release_dir"
-sudo cp -a frontend/dist/. "$release_dir/"
+sudo cp -a --no-preserve=ownership frontend/dist/. "$release_dir/"
 sudo chmod -R a=rX "$release_dir"
 sudo ln -sfn "$release_dir" /var/lib/rmt-control-center/frontend/current.next
 sudo mv -Tf /var/lib/rmt-control-center/frontend/current.next \
