@@ -20,9 +20,19 @@ Read `RMT_CONTEXT.md` first, then this file.
 **Dependabot (owner-authorized).** Merged (squash) #41 Dozzle v11.4.3 →
 v11.5.0, #42 `actions/setup-python` 7.1.0, #43 npm minor/patch (3 updates),
 #44 Python minor/patch (6 updates); each was green on its branch. The live
-backend venv was **not** reinstalled from `requirements.lock.txt` and the live
-frontend was not rebuilt, so the running backend still uses the previous
-package versions.
+frontend was not rebuilt.
+
+**Backend venv reinstalled + service restarted (owner-authorized).** The live
+`backend/.venv` was reinstalled from `requirements.lock.txt` (pydantic 2.14.4,
+pydantic_core 2.50.5, certifi 2026.11.20, charset-normalizer 3.5.3,
+packaging 26.4); `pip check` clean, import smoke ok, full suite 725/725 on
+the new versions. The owner restarted `rmt-control-center` (active since
+2026-12-03 13:37:03 UTC, 0 restarts). Verified: `/health` 200, loop running,
+`last_cycle_error` null, no quarantined components, Docker adapter not
+degraded; remediation policy loaded `source=file`; loop cycles report
+`no_remediation` for portainer and uptime-kuma; no errors or tracebacks in
+the journal. Startup verification index unchanged from earlier startups
+(43 rows, 24 unverified).
 
 **Dozzle upgrade (owner-authorized).** The live container was still on
 `amir20/dozzle:v8.13.6` (deployed 2026-09-18): the v8 → v11 bump merged in #36
@@ -40,10 +50,11 @@ read-only use of the Docker socket).
 - Rollback: set the image back to `amir20/dozzle:v8.13.6` in the compose file
   and `docker compose up -d`.
 
-**Side effect to clear.** A read-only status-check command from the coding
+**Side effect to clear.** Two read-only status-check commands from the coding
 agent contained `sudo -n true`; RMT's coding-agent governance recorded a held
-approval (`6e696aed-b837-41a8-a512-50ca014ac280`, verdict reject). Nothing was
-executed through it; the owner can reject/dismiss it.
+approval for each (`6e696aed-b837-41a8-a512-50ca014ac280` and
+`78650e17-c1f3-422a-b4ce-de8333775f7d`, verdict reject). Nothing was executed
+through them; the owner can reject/dismiss both.
 
 ## Session 2026-11-21 — stay on the VM; RMT-CAP-13 enabled live
 
