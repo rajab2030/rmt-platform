@@ -15,6 +15,36 @@
 Start the next session with the resume prompt below (see "Resume prompt").
 Read `RMT_CONTEXT.md` first, then this file.
 
+## Session 2026-12-03 — Dependabot merges; Dozzle v8 → v11 deployed live
+
+**Dependabot (owner-authorized).** Merged (squash) #41 Dozzle v11.4.3 →
+v11.5.0, #42 `actions/setup-python` 7.1.0, #43 npm minor/patch (3 updates),
+#44 Python minor/patch (6 updates); each was green on its branch. The live
+backend venv was **not** reinstalled from `requirements.lock.txt` and the live
+frontend was not rebuilt, so the running backend still uses the previous
+package versions.
+
+**Dozzle upgrade (owner-authorized).** The live container was still on
+`amir20/dozzle:v8.13.6` (deployed 2026-09-18): the v8 → v11 bump merged in #36
+(2026-11-24) had never been deployed. On explicit owner approval of the
+three-major-version jump, `docker compose pull && up -d` in
+`docker/stacks/dozzle` recreated it on `v11.5.0` at 2026-12-03 12:47 UTC.
+Compose file unchanged apart from the tag (port `127.0.0.1:8888:8080`,
+read-only use of the Docker socket).
+- Verified: `/healthcheck` 200; logs show "Connected to Docker", no
+  errors/warnings after ~30 min; event stream lists containers; 0 restarts.
+- The homelab operational loop watches only portainer and uptime-kuma, so it
+  neither alerted on the recreate nor confirms Dozzle's state.
+- `docs/operations/baseline.md` still says v8.13.6 on purpose: it is a dated
+  snapshot (2026-07-21), not current state.
+- Rollback: set the image back to `amir20/dozzle:v8.13.6` in the compose file
+  and `docker compose up -d`.
+
+**Side effect to clear.** A read-only status-check command from the coding
+agent contained `sudo -n true`; RMT's coding-agent governance recorded a held
+approval (`6e696aed-b837-41a8-a512-50ca014ac280`, verdict reject). Nothing was
+executed through it; the owner can reject/dismiss it.
+
 ## Session 2026-11-21 — stay on the VM; RMT-CAP-13 enabled live
 
 **Platform host.** The owner chose to keep the RMT Platform on the VM
