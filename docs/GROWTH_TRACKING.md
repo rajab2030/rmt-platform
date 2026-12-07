@@ -811,3 +811,79 @@ present and no broken reference — no hygiene fix was made this run.
    `e2b-dev/awesome-ai-agents` 2026-11-09) and from the newsletter
    submissions already suggested (DevOps Weekly 2026-11-16, Self-Hosted
    Weekly 2026-11-23) — a PR-based discovery channel not yet tried.
+
+## 2026-12-07
+
+**Repo:** rajab2030/rmt-platform
+**Description:** Policy checks, approval holds, and execution evidence for AI-agent actions. Includes a local Git-tag walkthrough.
+**Last push:** 2026-12-06T01:42:48Z
+
+| Metric | Value |
+|---|---|
+| Stars | 0 |
+| Forks | 2 |
+| Topics | agent-governance, ai-agents, ai-governance, audit-trail, control-plane, devops-automation, homelab, llm-agents, policy-engine, risk-management (all 10 expected topics present) |
+
+Traffic data (trailing 14-day window, 2026-11-23 through 2026-12-06 — `gh api`
+was reachable this run):
+
+| Metric (trailing 14 days) | Value |
+|---|---|
+| Views | 0 (0 unique visitors) |
+| Clones | 333 (123 unique cloners) |
+| Top referrers | none recorded |
+| Top popular paths | none recorded |
+
+**Deltas vs. prior entry (2026-11-30):**
+
+- Stars: 0 → 0 (no change, thirteen consecutive tracked weeks now)
+- Forks: 2 → 2 (no change)
+- Views (trailing 14d): 4 (3 unique) → 0 (0 unique) — back down to zero,
+  losing both the small view bump and the two specific-doc-page popular
+  paths seen the last two entries; no referrer or path data recorded at
+  all this week.
+- Clones (trailing 14d): 347 (124 unique) → 333 (123 unique) — essentially
+  flat (down ~4% total, down 1 unique cloner), after last entry's
+  highest-ever clone figures. Still no referrer evidence behind the volume,
+  consistent with the CI/bot/mirror explanation flagged repeatedly since
+  2026-10-12 rather than a read on organic interest either way.
+
+Repo-side, this was another Dependabot-dominated week on `master` (#41-#44:
+Dozzle image bump, `actions/setup-python` bump, and the npm- and
+python-minor-patch groups), but unlike a routine merge-and-forget week, all
+four were reviewed, owner-authorized, and followed through to live
+verification, each recorded as its own `HANDOFF.md` checkpoint
+(2026-12-03): the Dozzle container was actually upgraded live from v8 to
+v11.5.0, the backend venv was reinstalled and the service restarted, the
+frontend was redeployed to a specific release (`b8043584d354`), and a
+follow-up fix keeps frontend release directories root-owned rather than
+owned by the deploying user. No application feature code changed — this is
+operational discipline (dependency bumps verified against the real running
+homelab stack, not just merged and left) rather than a new capability to
+promote on its own. A spot check of README-referenced files (LICENSE,
+README.ar.md, GETTING_STARTED.md, the demo GIF/transcript, the showcase and
+local-trial READMEs, `AGENT_API.md`, `RMT_GUARANTEES.md`,
+`RMT_THREAT_MODEL.md`, the brand SVG logos) and repo topics found everything
+present and no broken reference — no hygiene fix was made this run.
+
+**Suggested next actions (outside GitHub):**
+
+1. **Write a short "dogfooding" post about governing your own maintenance,
+   not just demo actions** — the concrete hook is this week's own
+   `HANDOFF.md` trail: four Dependabot PRs reviewed and authorized by a
+   human, then a live Dozzle v8→v11.5.0 upgrade, a backend venv
+   reinstall/restart, and a frontend redeploy to a named release, each one
+   recorded as its own checkpoint rather than a silent `git pull && restart`.
+   Frame it as "what it looks like when the thing enforcing approval holds
+   on *other* actions also has its own routine ops held to the same
+   discipline." r/devops (https://www.reddit.com/r/devops/submit) is a good
+   fit and hasn't been suggested by name in any prior week (distinct from
+   r/selfhosted, r/LocalLLaMA, and r/sysadmin/r/homelab, already used).
+2. **Submit to Hacker Newsletter** (https://hackernewsletter.com/submit) — a
+   long-running, broad developer-audience weekly digest with a public
+   submission form, distinct from the two narrower newsletters already
+   suggested (DevOps Weekly 2026-11-16, Self-Hosted Weekly 2026-11-23). Pair
+   it with the CAP-14 "configure what your homelab automation may touch"
+   angle from 2026-11-23, which still has no confirmed external post as far
+   as this automation can tell — it's a stronger standalone hook than this
+   week's routine-maintenance story for a general audience.
