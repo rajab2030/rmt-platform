@@ -35,6 +35,17 @@ Configuration (env, all optional):
                                       seconds) in .claude/settings.json --
                                       Claude Code kills the hook process at
                                       that mark regardless of this value.
+  RMT_CODING_AGENT_FAIL_OPEN_LOG  -- where fail-open events are appended as
+                                      JSON lines (default
+                                      $XDG_STATE_HOME/rmt/coding_agent_fail_open.jsonl,
+                                      i.e. ~/.local/state/rmt/...). Local
+                                      on purpose: the commonest fail-open is
+                                      "backend unreachable", which a backend
+                                      endpoint could never record.
+
+Governed tools: Bash (the command is proposed) and Edit / Write / MultiEdit
+/ NotebookEdit (the real, symlink-resolved target path is proposed as
+``file_path``; ``command`` carries a readable "<Tool> <path>" label).
 """
 import json
 import os
@@ -42,12 +53,49 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 
 BASE_URL = os.environ.get("RMT_CODING_AGENT_URL", "http://127.0.0.1:8000")
 TOKEN = os.environ.get("RMT_CODING_AGENT_TOKEN")
 POLL_TIMEOUT_S = float(os.environ.get("RMT_CODING_AGENT_POLL_TIMEOUT_S", "1800"))
 POLL_INTERVAL_S = 2.0
 REQUEST_TIMEOUT_S = 5.0
+FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+_LOGGED_TARGET_MAX = 500
+
+
+def _fail_open_log_path() -> str:
+    explicit = os.environ.get("RMT_CODING_AGENT_FAIL_OPEN_LOG")
+    if explicit:
+        return explicit
+    state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    return os.path.join(state, "rmt", "coding_agent_fail_open.jsonl")
+
+
+def _record_fail_open(reason: str, context: dict) -> None:
+    """Append one fail-open event. Never raises: a logging failure must not
+    turn into a block (or a crash) of the tool being governed."""
+    event = {
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "reason": reason,
+        "tool": context.get("tool"),
+        "target": (context.get("target") or "")[:_LOGGED_TARGET_MAX],
+        "session_id": context.get("session_id"),
+        "hold_id": context.get("hold_id"),
+    }
+    path = _fail_open_log_path()
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        with os.fdopen(fd, "a") as fh:
+            fh.write(json.dumps(event) + "\n")
+    except OSError:
+        print("[coding-agent-guard] could not write fail-open log", file=sys.stderr)
+
+
+def _fail_open(reason: str, context: dict) -> None:
+    _record_fail_open(reason, context)
+    _allow(f"{reason} -- failing open")
 
 
 def _allow(message: str | None = None) -> None:
@@ -82,29 +130,43 @@ def main() -> None:
     try:
         payload = json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):
-        _allow("could not parse hook input; allowing")
+        _fail_open("could not parse hook input", {})
         return
 
-    if payload.get("tool_name") != "Bash":
-        _allow()
-        return
-
+    tool = payload.get("tool_name")
     tool_input = payload.get("tool_input") or {}
-    command = tool_input.get("command")
-    if not command:
-        _allow()
-        return
-
     cwd = payload.get("cwd") or os.getcwd()
     session_id = payload.get("session_id")
 
-    result = _request(
-        "POST",
-        "/coding-agent/propose",
-        {"command": command, "cwd": cwd, "session_id": session_id},
-    )
+    if tool == "Bash":
+        command = tool_input.get("command")
+        if not command:
+            _allow()
+            return
+        body = {"command": command, "cwd": cwd, "session_id": session_id}
+        target = command
+    elif tool in FILE_TOOLS:
+        raw_path = tool_input.get("file_path") or tool_input.get("notebook_path")
+        if not raw_path:
+            _allow()
+            return
+        real_path = os.path.realpath(os.path.join(cwd, raw_path))
+        target = f"{tool} {real_path}"
+        body = {
+            "command": target,
+            "cwd": cwd,
+            "session_id": session_id,
+            "file_path": real_path,
+        }
+    else:
+        _allow()
+        return
+
+    context = {"tool": tool, "target": target, "session_id": session_id}
+
+    result = _request("POST", "/coding-agent/propose", body)
     if result is None:
-        _allow("backend unreachable -- failing open")
+        _fail_open("backend unreachable", context)
         return
 
     decision = result.get("decision")
@@ -112,10 +174,11 @@ def main() -> None:
         _allow()
         return
     if decision != "hold":
-        _allow(f"unexpected decision '{decision}' -- failing open")
+        _fail_open(f"unexpected decision '{decision}'", context)
         return
 
     hold_id = result.get("hold_id")
+    context["hold_id"] = hold_id
     review = result.get("review") or {}
     print(
         f"[coding-agent-guard] held for review: rule={review.get('risk_rule')} "
@@ -129,7 +192,7 @@ def main() -> None:
     while time.monotonic() < deadline:
         hold = _request("GET", f"/coding-agent/holds/{hold_id}")
         if hold is None:
-            _allow("backend unreachable while polling -- failing open")
+            _fail_open("backend unreachable while polling", context)
             return
         status = hold.get("status")
         if status == "approved":
@@ -140,7 +203,7 @@ def main() -> None:
             return
         time.sleep(POLL_INTERVAL_S)
 
-    _allow("no decision within timeout -- failing open")
+    _fail_open("no decision within timeout", context)
 
 
 if __name__ == "__main__":

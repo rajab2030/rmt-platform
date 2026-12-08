@@ -15,6 +15,56 @@
 Start the next session with the resume prompt below (see "Resume prompt").
 Read `RMT_CONTEXT.md` first, then this file.
 
+## Agent governance Phase 1 — CAP-10 hook hardening (2026-12-08)
+
+Owner-authorized: "go ahead with Phase 1" of the agent-governance plan
+(dogfooding RMT on this repo's own coding agent). Above Core only, no
+`app/core/**` change. Codex is retired (owner, 2026-12-08), so Claude Code is
+the only governed agent. Nothing has been deployed: the live service runs from
+`/home/rmt-lab/homelab` and still serves the previous rules.
+
+- **Already fixed before this session:** the classifier bypasses recorded in
+  this file's older finding (`git -C … push --force`, `rm -rf /tmp-…`,
+  `rm -rf /tmp/../…`) all match on current code; this was re-checked by a probe.
+- **New command rules** (`coding_agent/risk_rules.py`):
+  - `git-push-default-branch` (medium): an explicit refspec to master/main or
+    HEAD, `--all`/`--mirror`, or a bare push whose current branch is
+    master/main. The branch comes from `git symbolic-ref` in the proposing cwd.
+    When the branch can't be determined (no repo, detached HEAD, `git -C`,
+    unparseable quoting), the push is held for review.
+  - `git-remote-ref-delete` (medium); `gh-pr-merge` (medium);
+    `caddy-reload` (medium); `docker-compose-down` (medium);
+    `docker-compose-down-volumes` (high); `volume-restore` (high).
+  - `service-restart` now also covers `reload|disable|mask|kill` and
+    `systemctl --user`.
+  - The old test "plain push to main is not held" was intentionally replaced
+    with "push of a feature branch is not held".
+- **File-edit governance:** the hook (`.claude/hooks/coding_agent_guard.py`,
+  matcher `Bash|Edit|Write|MultiEdit|NotebookEdit`) proposes the realpath of the
+  edit target as `file_path`. `PATH_RULES` covers `guard-config-edit` (high),
+  `frozen-core-edit` (high), `env-file-edit` (medium; `.env.example` excluded)
+  and `ci-config-edit` (medium). This is backward-compatible: an older backend
+  ignores `file_path` and auto-allows.
+- **Fail-open logging:** each fail-open (unparseable input, backend
+  unreachable, unexpected decision, unreachable while polling, timeout) is
+  appended as JSON lines to `~/.local/state/rmt/coding_agent_fail_open.jsonl`
+  (mode 0600; override with `RMT_CODING_AGENT_FAIL_OPEN_LOG`). It is local on
+  purpose, because "backend unreachable" can't be recorded by the backend.
+  Fail-open *behavior* is unchanged; whether some high-risk rules should fail
+  closed is still an open owner decision.
+- **Evidence:** `test_risk_rules_extended.py` (rules, paths, API routing) and
+  `test_guard_hook.py` (the real hook as a subprocess against a stub backend:
+  block, approve, timeout, unreachable, unwritable log, symlinked edit target).
+  `app/coding_agent` 110 passed; `scripts/ci.sh --fast` on top of `fa906da` **PASSED (797
+  passed)**.
+- **Known limits:** pattern recognition only, not a shell sandbox (for example,
+  `cd other && git push` is judged from the proposing cwd). Holds are decided
+  only through `POST /coding-agent/decide` (no UI).
+- **Not done / needs authority:** deploying to the live service, then
+  confirming a real hold end to end; Phase 2 (`master` ruleset, now optional);
+  Phase 3 (governed `github-merge` adapter); Phase 4 (weekly summary that reads
+  the holds store and the fail-open log).
+
 ## Session 2026-12-03 — Dependabot merges; Dozzle v8 → v11 deployed live
 
 **Dependabot (owner-authorized).** Merged (squash) #41 Dozzle v11.4.3 →

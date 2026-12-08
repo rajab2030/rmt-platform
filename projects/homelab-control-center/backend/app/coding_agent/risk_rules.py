@@ -1,11 +1,18 @@
-"""RMT-CAP-10: deterministic risk classification for a proposed shell command.
+"""RMT-CAP-10: deterministic risk classification for a proposed shell command
+(``RULES``) or a proposed file edit (``PATH_RULES``).
 
 A small, explicit, reviewable pattern list -- not an LLM. A command matching
 none of these is never intercepted (auto-allow, zero cost). Adding a rule is
 a one-line, reviewable diff, same spirit as ``REMEDIATION_POLICY``.
 """
+import posixpath
 import re
+import shlex
+import subprocess
 from dataclasses import dataclass
+from typing import Callable
+
+DEFAULT_BRANCHES = frozenset({"master", "main"})
 
 
 @dataclass(frozen=True)
@@ -14,6 +21,62 @@ class RiskRule:
     pattern: re.Pattern
     risk_level: str  # "high" | "medium"
     description: str
+    # Optional second check, run only after ``pattern`` matched. Receives the
+    # matched command and the proposing cwd (None for pure classification)
+    # and returns False to let the command through. A check that cannot
+    # determine its answer must return True: undeterminable means review.
+    refine: Callable[[str, str | None], bool] | None = None
+
+
+def _current_branch(cwd: str) -> str | None:
+    try:
+        proc = subprocess.run(
+            ["git", "symbolic-ref", "--quiet", "--short", "HEAD"],
+            cwd=cwd, capture_output=True, text=True, timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip() or None
+
+
+def _push_targets_default_branch(command: str, cwd: str | None) -> bool:
+    """True when a non-force ``git push`` may update master/main.
+
+    An explicit refspec decides on its own; a push with no refspec goes to
+    the current branch, read from ``cwd``. If anything can't be determined
+    (unparseable quoting, ``git -C``, no cwd, not a repo), the result is True.
+    """
+    segment = re.search(r"\bgit\b[^\n;&|]*?\bpush\b[^\n;&|]*", command)
+    if segment is None:
+        return True
+    try:
+        tokens = shlex.split(segment.group(0))
+    except ValueError:
+        return True
+    if "push" not in tokens:
+        return True
+    push_at = tokens.index("push")
+    if "-C" in tokens[:push_at]:
+        return True  # pushes from another repository: branch unknown here
+    args = tokens[push_at + 1:]
+    if any(a in ("--all", "--mirror") for a in args):
+        return True
+    positional = [a for a in args if not a.startswith("-")]
+    refspecs = positional[1:]  # positional[0] is the remote
+    if refspecs:
+        for spec in refspecs:
+            dst = spec.lstrip("+").rsplit(":", 1)[-1]
+            dst = dst.removeprefix("refs/heads/")
+            if dst in DEFAULT_BRANCHES or dst == "HEAD":
+                return True
+        return False
+    if cwd is None:
+        return True
+    branch = _current_branch(cwd)
+    # None covers a detached HEAD too (symbolic-ref fails): reviewed.
+    return branch is None or branch in DEFAULT_BRANCHES
 
 
 RULES: list[RiskRule] = [
@@ -22,6 +85,25 @@ RULES: list[RiskRule] = [
         re.compile(r"\bgit\b[^\n;&|]*?\bpush\b[^\n;&|]*(--force(-with-lease)?\b|\s-[a-zA-Z]*f[a-zA-Z]*\b)"),
         "high",
         "irreversible remote history rewrite",
+    ),
+    RiskRule(
+        "git-remote-ref-delete",
+        re.compile(r"\bgit\b[^\n;&|]*?\bpush\b[^\n;&|]*(\s--delete\b|\s-d\b|\s\+?:\S+)"),
+        "medium",
+        "deletes a branch or tag on the remote",
+    ),
+    RiskRule(
+        "git-push-default-branch",
+        re.compile(r"\bgit\b[^\n;&|]*?\bpush\b"),
+        "medium",
+        "publishes commits to master/main of a public repository",
+        refine=_push_targets_default_branch,
+    ),
+    RiskRule(
+        "gh-pr-merge",
+        re.compile(r"\bgh\s+pr\s+merge\b"),
+        "medium",
+        "merges a pull request into its base branch",
     ),
     RiskRule(
         "git-hard-reset",
@@ -49,9 +131,64 @@ RULES: list[RiskRule] = [
     ),
     RiskRule(
         "service-restart",
-        re.compile(r"\bsystemctl\s+(stop|restart)\b"),
+        re.compile(r"\bsystemctl\b[^\n;&|]*?\s(stop|restart|reload|disable|mask|kill)\b"),
         "medium",
         "affects a running service",
+    ),
+    RiskRule(
+        "caddy-reload",
+        re.compile(r"\bcaddy\s+(reload|stop)\b"),
+        "medium",
+        "changes the live reverse-proxy configuration",
+    ),
+    RiskRule(
+        "docker-compose-down-volumes",
+        re.compile(r"\bdocker(\s+compose|-compose)\b[^\n;&|]*\bdown\b[^\n;&|]*(\s-v\b|\s--volumes\b)"),
+        "high",
+        "removes a stack together with its data volumes",
+    ),
+    RiskRule(
+        "docker-compose-down",
+        re.compile(r"\bdocker(\s+compose|-compose)\b[^\n;&|]*\bdown\b"),
+        "medium",
+        "stops and removes a running stack's containers",
+    ),
+    RiskRule(
+        "volume-restore",
+        re.compile(r"\brestore-volume\.sh\b"),
+        "high",
+        "overwrites a Docker volume's data from a backup",
+    ),
+]
+
+
+# File-edit rules, matched against a normalized path rather than a command
+# (the hook proposes Edit/Write/MultiEdit/NotebookEdit targets here). First
+# match wins.
+PATH_RULES: list[RiskRule] = [
+    RiskRule(
+        "guard-config-edit",
+        re.compile(r"(^|/)\.claude/(settings(\.local)?\.json$|hooks/)"),
+        "high",
+        "edits the coding agent's own governance hook configuration",
+    ),
+    RiskRule(
+        "frozen-core-edit",
+        re.compile(r"(^|/)backend/app/core/"),
+        "high",
+        "edits the frozen Core (domains must not modify app/core/**)",
+    ),
+    RiskRule(
+        "env-file-edit",
+        re.compile(r"(^|/)\.env(\.(?!example$)[^/]+)?$"),
+        "medium",
+        "edits an environment file that may hold secrets",
+    ),
+    RiskRule(
+        "ci-config-edit",
+        re.compile(r"(^|/)(\.github/workflows/|\.githooks/)"),
+        "medium",
+        "edits CI or git-hook enforcement",
     ),
 ]
 
@@ -60,8 +197,11 @@ class RiskMatch:
     rule: RiskRule
 
 
-def classify(command: str) -> RiskMatch | None:
+def classify(command: str, cwd: str | None = None) -> RiskMatch | None:
     """Return the first matching rule, or None if the command matches nothing.
+
+    ``cwd`` is only consulted by rules with a ``refine`` check (a bare
+    ``git push`` reads the current branch there).
 
     Recursive deletion is reviewed even under /tmp: textual prefixes cannot
     prove confinement in the presence of traversal, symlinks or shell syntax.
@@ -70,5 +210,20 @@ def classify(command: str) -> RiskMatch | None:
     for rule in RULES:
         if not rule.pattern.search(command):
             continue
+        if rule.refine is not None and not rule.refine(command, cwd):
+            continue
         return RiskMatch(rule=rule)
+    return None
+
+
+def classify_path(file_path: str) -> RiskMatch | None:
+    """Return the first matching file-edit rule for ``file_path``, or None.
+
+    The path is normalized (``..`` collapsed) before matching. The hook
+    resolves symlinks first, so the path here is the real target.
+    """
+    normalized = posixpath.normpath(file_path.replace("\\", "/"))
+    for rule in PATH_RULES:
+        if rule.pattern.search(normalized):
+            return RiskMatch(rule=rule)
     return None

@@ -8,8 +8,8 @@
 No LLM anywhere in the review path; evidence is real or absent, never
 fabricated. Gated by ``RMT_CODING_AGENT_ENABLED`` (default off). No
 ``app/core/**`` change; no new mutation path -- this only decides whether a
-shell command proposed by *this repository's own Claude Code session* is
-allowed to run, via the project-scoped ``PreToolUse`` hook.
+shell command (or file edit) proposed by *this repository's own Claude Code
+session* is allowed to run, via the project-scoped ``PreToolUse`` hook.
 
 A new hold fires the same fail-open ``notify_held`` sink every other domain's
 holds already use (``app/ops/notifications.py``) -- the hook only polls for
@@ -43,6 +43,10 @@ class ProposeBody(BaseModel):
     cwd: str
     reason: str | None = None
     session_id: str | None = None
+    # Set by the hook for Edit/Write/MultiEdit/NotebookEdit proposals; the
+    # file path is classified against the file-edit rules instead of the
+    # command rules. ``command`` then carries a readable "<Tool> <path>".
+    file_path: str | None = None
 
 
 class DecideBody(BaseModel):
@@ -61,7 +65,10 @@ def propose(
     if not coding_agent_config.enabled():
         raise _disabled()
 
-    match = risk_rules.classify(body.command)
+    if body.file_path is not None:
+        match = risk_rules.classify_path(body.file_path)
+    else:
+        match = risk_rules.classify(body.command, body.cwd)
     if match is None:
         return {"decision": "auto_allow"}
 

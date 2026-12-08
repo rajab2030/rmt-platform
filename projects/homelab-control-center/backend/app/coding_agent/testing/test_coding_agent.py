@@ -50,8 +50,8 @@ def test_git_force_push_matches(command):
     assert match.rule.name == "git-force-push"
 
 
-def test_git_push_without_force_does_not_match():
-    assert risk_rules.classify("git push origin main") is None
+def test_git_push_of_feature_branch_does_not_match():
+    assert risk_rules.classify("git push origin feature/x") is None
 
 
 def test_git_hard_reset_matches():
