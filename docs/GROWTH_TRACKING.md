@@ -887,3 +887,78 @@ present and no broken reference — no hygiene fix was made this run.
    angle from 2026-11-23, which still has no confirmed external post as far
    as this automation can tell — it's a stronger standalone hook than this
    week's routine-maintenance story for a general audience.
+
+## 2026-12-10
+
+**Repo:** rajab2030/rmt-platform
+**Description:** Policy checks, approval holds, and execution evidence for AI-agent actions. Includes a local Git-tag walkthrough.
+**Last push:** 2026-12-08T10:34:37Z
+
+| Metric | Value |
+|---|---|
+| Stars | 0 |
+| Forks | 2 |
+| Topics | agent-governance, ai-agents, ai-governance, audit-trail, control-plane, devops-automation, homelab, llm-agents, policy-engine, risk-management (all 10 expected topics present) |
+
+Traffic data (trailing 14-day window, 2026-11-25 through 2026-12-08 — `gh api`
+was reachable this run):
+
+| Metric (trailing 14 days) | Value |
+|---|---|
+| Views | 0 (0 unique visitors) |
+| Clones | 228 (90 unique cloners) |
+| Top referrers | none recorded |
+| Top popular paths | none recorded |
+
+**Deltas vs. prior entry (2026-12-07):**
+
+- Stars: 0 → 0 (no change, fourteen consecutive tracked weeks now)
+- Forks: 2 → 2 (no change)
+- Views (trailing 14d): 0 (0 unique) → 0 (0 unique) (no change)
+- Clones (trailing 14d): 333 (123 unique) → 228 (90 unique) — down roughly
+  32% on total clones and 27% on unique cloners, after last entry's
+  near-record figures. Still no referrer evidence behind the volume,
+  consistent with the CI/bot/mirror explanation flagged repeatedly since
+  2026-10-12 rather than a read on organic interest either way.
+
+Repo-side, the newest commit is `feat(coding-agent): harden the CAP-10 guard
+(agent governance phase 1)` (2026-12-08) — above-Core only, no `app/core`
+change. It extends the hook that reviews this repo's own coding agent before
+its most consequential actions: new command rules cover pushes to
+master/main (including an undeterminable-branch case, which now defaults to
+holding for review), remote branch/tag deletion, `gh pr merge`, `caddy
+reload`, `docker compose down -v`, and `restore-volume.sh`; file-edit rules
+now also cover Edit/Write/MultiEdit/NotebookEdit targets (symlink-resolved),
+holding edits to the frozen Core, the guard's own config, `.env` files, and
+CI/git-hook files; and every fail-open is now appended to a local JSONL log
+so the bypass rate can be measured going forward. This is a concrete,
+demonstrable "the agent that edits this repo is itself held to the same
+approval-hold discipline as the actions it governs" story, distinct from
+every prior week's CAP-13/CAP-14 feature angles. Three Dependabot bumps
+(`amir20/dozzle`, npm-minor-patch, python-minor-patch) also merged this week
+alongside it. A spot check of README-referenced files (LICENSE,
+README.ar.md, GETTING_STARTED.md, the demo GIF/transcript, the showcase and
+one-command-trial READMEs, `AGENT_API.md`, `RMT_GUARANTEES.md`, the brand
+SVG logos, the quickstart README) and repo topics found everything present
+and no broken reference — no hygiene fix was made this run.
+
+**Suggested next actions (outside GitHub):**
+
+1. **Write a short piece about governing the agent that governs the repo** —
+   the concrete hook is this week's own CAP-10 guard hardening
+   (`.claude/hooks/coding_agent_guard.py`): a coding agent working on RMT's
+   own codebase is now held for review before pushing to master, deleting a
+   remote tag/branch, merging its own PR, or editing the frozen Core or the
+   guard's own config — and every time the hook fails open, that's now
+   logged so the bypass rate is measurable rather than assumed. This is a
+   sharper, more self-referential version of 2026-12-07's "dogfooding" r/devops
+   suggestion (which focused on dependency-bump ops, not agent self-governance)
+   and fits r/devops or r/LocalLLaMA's "agentic coding" threads better than
+   either of those weeks' angles.
+2. **Submit the repo to the Console.dev tools directory again with the CAP-10
+   guard as the lead feature** (https://console.dev/submit) — Console.dev was
+   suggested once before (2026-09-21) around the evidence-export feature with
+   no confirmed submission; resubmitting (or submitting for the first time if
+   that never happened) with the newer, more concrete "agent governs its own
+   coding agent" angle is a stronger fit for a tools-directory audience that
+   specifically curates developer/AI-agent tooling.
