@@ -315,3 +315,100 @@ def test_decide_requires_auth(client, enabled, monkeypatch):
         "/coding-agent/decide", json={"hold_id": "whatever", "approved": True}
     )
     assert resp.status_code == 401
+
+
+# --- agent tokens + fail-closed (agent governance phase 1b) ---------------------
+
+
+@pytest.fixture
+def agent_auth(monkeypatch):
+    monkeypatch.setenv("RMT_AUTH_ENABLED", "true")
+    monkeypatch.setenv("RMT_OPERATOR_TOKENS", "alice:op-secret,claude-code:legacy-op")
+    monkeypatch.setenv("RMT_CODING_AGENT_TOKENS", "claude-code:agent-secret")
+    monkeypatch.delenv("CREDENTIALS_DIRECTORY", raising=False)
+
+
+def _auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_agent_token_can_propose_and_poll(client, enabled, agent_auth, tmp_path):
+    resp = client.post(
+        "/coding-agent/propose",
+        json={"command": "git reset --hard", "cwd": str(tmp_path)},
+        headers=_auth("agent-secret"),
+    )
+    assert resp.status_code == 200
+    hold_id = resp.json()["hold_id"]
+    poll = client.get(f"/coding-agent/holds/{hold_id}", headers=_auth("agent-secret"))
+    assert poll.status_code == 200 and poll.json()["status"] == "pending"
+
+
+def test_agent_token_cannot_decide_or_list(client, enabled, agent_auth, tmp_path):
+    hold_id = client.post(
+        "/coding-agent/propose",
+        json={"command": "git reset --hard", "cwd": str(tmp_path)},
+        headers=_auth("agent-secret"),
+    ).json()["hold_id"]
+    decide = client.post(
+        "/coding-agent/decide", json={"hold_id": hold_id, "approved": True},
+        headers=_auth("agent-secret"),
+    )
+    assert decide.status_code == 401
+    assert client.get("/coding-agent/holds", headers=_auth("agent-secret")).status_code == 401
+    assert command_hold_store.get(hold_id).status == "pending"
+
+
+def test_operator_token_named_like_agent_cannot_decide(client, enabled, agent_auth, tmp_path):
+    hold_id = client.post(
+        "/coding-agent/propose",
+        json={"command": "git reset --hard", "cwd": str(tmp_path)},
+        headers=_auth("agent-secret"),
+    ).json()["hold_id"]
+    resp = client.post(
+        "/coding-agent/decide", json={"hold_id": hold_id, "approved": True},
+        headers=_auth("legacy-op"),
+    )
+    assert resp.status_code == 403
+    ok = client.post(
+        "/coding-agent/decide", json={"hold_id": hold_id, "approved": False},
+        headers=_auth("op-secret"),
+    )
+    assert ok.status_code == 200 and ok.json()["decided_by"] == "alice"
+
+
+def test_agent_token_is_not_an_operator_token_elsewhere(client, agent_auth):
+    assert client.get("/ops/holds", headers=_auth("agent-secret")).status_code == 401
+
+
+def test_unauthenticated_propose_and_poll_refused(client, enabled, agent_auth):
+    assert client.post(
+        "/coding-agent/propose", json={"command": "ls", "cwd": "/tmp"}
+    ).status_code == 401
+    assert client.get("/coding-agent/holds/x").status_code == 401
+    assert client.get("/coding-agent/holds/x", headers=_auth("wrong")).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["sudo id", "ls && sudo id", "cd /tmp\nsudo id", "echo $(sudo id)", "(sudo id)"],
+)
+def test_sudo_in_command_position_matches(command):
+    match = risk_rules.classify(command)
+    assert match is not None and match.rule.name == "sudo"
+
+
+def test_sudo_as_plain_word_does_not_match():
+    assert risk_rules.classify("echo pseudo sudoers") is None
+
+
+def test_propose_marks_sudo_fail_closed_even_when_another_rule_wins(client, enabled, tmp_path):
+    resp = client.post(
+        "/coding-agent/propose", json={"command": "sudo rm -rf /x", "cwd": str(tmp_path)}
+    ).json()
+    assert resp["review"]["risk_rule"] == "recursive-delete"
+    assert resp["fail_closed"] is True
+    other = client.post(
+        "/coding-agent/propose", json={"command": "git reset --hard", "cwd": str(tmp_path)}
+    ).json()
+    assert other["fail_closed"] is False

@@ -260,9 +260,11 @@ app.include_router(engineering_router)
 # entirely behind operator authentication.
 app.include_router(agent_router, dependencies=[Depends(require_operator)])
 
-# RMT-CAP-10: coding-agent command governance -- entirely behind operator
-# authentication, same as every other above-Core mutation-adjacent surface.
-app.include_router(coding_agent_router, dependencies=[Depends(require_operator)])
+# RMT-CAP-10: coding-agent command governance. Auth is per route, not at the
+# router: the hook's two calls (propose, single-hold poll) also accept an
+# RMT_CODING_AGENT_TOKENS agent token; list and decide stay operator-only, and
+# decide refuses agent identities outright.
+app.include_router(coding_agent_router)
 
 # Budget routes perform both operator authentication and domain-specific role
 # checks. The UI is only a client of these server-side boundaries.

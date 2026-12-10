@@ -184,3 +184,40 @@ def test_unwritable_log_still_fails_open(run_hook, tmp_path):
     proc, _ = run_hook(_bash("git reset --hard"))
     assert proc.returncode == 0
     assert "could not write fail-open log" in proc.stderr
+
+
+def test_fail_closed_hold_blocks_on_timeout(run_hook):
+    stub = _Stub({"decision": "hold", "hold_id": "h7", "review": {}, "fail_closed": True},
+                 {"status": "pending"})
+    try:
+        proc, events = run_hook(_bash("sudo cat /etc/x"), url=stub.url, timeout_s="0.1")
+    finally:
+        stub.close()
+    assert proc.returncode == 2
+    assert "BLOCKED: no decision within timeout on fail-closed hold h7" in proc.stderr
+    assert events == []
+
+
+class _PollFails(_Stub):
+    """Answers /propose, then returns HTTP 500 for every poll."""
+
+    def __init__(self, propose):
+        super().__init__(propose)
+        handler = self.server.RequestHandlerClass
+
+        def do_GET(h):
+            h.send_response(500)
+            h.end_headers()
+
+        handler.do_GET = do_GET
+
+
+def test_fail_closed_hold_blocks_when_polling_fails(run_hook):
+    stub = _PollFails({"decision": "hold", "hold_id": "h8", "review": {}, "fail_closed": True})
+    try:
+        proc, events = run_hook(_bash("sudo id"), url=stub.url)
+    finally:
+        stub.close()
+    assert proc.returncode == 2
+    assert "fail-closed hold h8" in proc.stderr
+    assert events == []
