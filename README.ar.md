@@ -36,7 +36,10 @@
 
 تحتاج إلى [Git](https://git-scm.com/downloads) و
 [Docker](https://www.docker.com/products/docker-desktop/) (مع Compose v2).
-لا حاجة إلى Python أو نموذج ذكاء اصطناعي أو حسابات أو مفاتيح. كل شيء يعمل على
+لا حاجة إلى Python أو نموذج ذكاء اصطناعي أو حسابات أو مفاتيح. على Windows
+يمكنك الاستغناء عن Docker: الأمر `powershell -ExecutionPolicy Bypass -File quickstart\run-demo-windows.ps1`
+لا يحتاج إلا Python 3.12 أو أحدث وGit. راجع
+[Windows بدون Docker](quickstart/README.md#windows-without-docker) (بالإنجليزية). كل شيء يعمل على
 جهازك، ولا شيء خارجه يتأثر.
 
 ```bash

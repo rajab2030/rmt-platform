@@ -9,6 +9,9 @@ backups/rmt-evidence/
 # Python virtual environments
 .venv/
 
+# Windows no-Docker demo (quickstart/run-demo-windows.ps1)
+.rmt-demo/
+
 # Python cache
 __pycache__/
 *.pyc

@@ -57,18 +57,85 @@ these settings outside a local demo.
 
 ## Requirements
 
-- Docker with Compose v2 (`docker compose version`). On Windows, use Docker
-  Desktop with the WSL 2 backend and run the commands from a WSL shell or
-  PowerShell.
+- Docker with Compose v2 (`docker compose version`).
+- **On Windows:** you can skip Docker entirely. See
+  [Windows without Docker](#windows-without-docker) below. To use Docker
+  instead, pick one of these two ways.
+
+  **With Docker Desktop:**
+  1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+     and keep the WSL 2 option on during setup. If it asks you to restart,
+     restart.
+  2. Open Docker Desktop and wait until it says the engine is running.
+  3. Open a **new** PowerShell window and check that Docker is found:
+     `docker --version` and then `docker compose version`. Both should print
+     a version number.
+  4. Run the commands above from that window.
+
+  **Without Docker Desktop (free Docker Engine inside Ubuntu):**
+  1. In PowerShell, install Ubuntu for WSL, then restart if asked:
+     `wsl --install -d Ubuntu`. Open **Ubuntu** from the Start menu and
+     create a Linux user name and password when it asks.
+  2. In the Ubuntu window, install Docker Engine with Docker's own script,
+     and let your user run it:
+     ```bash
+     curl -fsSL https://get.docker.com | sudo sh
+     sudo usermod -aG docker $USER
+     ```
+     The script says that Docker Desktop is recommended for WSL and waits 20
+     seconds. Let it carry on.
+  3. Close the Ubuntu window and open it again, so the new permission
+     applies. Check with `docker --version` and `docker compose version`.
+     If Docker says it can't connect, start it with
+     `sudo service docker start`.
+  4. Run the commands above **in the Ubuntu window**, not in PowerShell.
+
+  The same steps 2 to 4 work on any Ubuntu machine or virtual machine.
 - Network access to Docker Hub, the Debian package mirrors and PyPI for the
   first build.
 
-Tested on Linux (Docker 29, Compose 5). The Windows/WSL path hasn't been
-verified yet; if you try it, a
+Tested on Linux (Docker 29, Compose 5). The Windows script below has been
+run end to end on Windows PowerShell 5.1 with Python 3.12. The Docker routes
+on Windows haven't been verified yet; if you try one, a
 [setup report](https://github.com/rajab2030/rmt-platform/discussions) helps.
+
+## Windows without Docker
+
+`quickstart/run-demo-windows.ps1` runs the same walkthrough straight from
+PowerShell. It needs only Python 3.12 or newer and Git, and it doesn't
+install either of them.
+
+```powershell
+git clone https://github.com/rajab2030/rmt-platform.git
+cd rmt-platform
+powershell -ExecutionPolicy Bypass -File quickstart\run-demo-windows.ps1
+```
+
+`-ExecutionPolicy Bypass` applies to that one command only; it doesn't change
+your system's setting. Press **Enter** when the walkthrough asks you to
+approve.
+
+What it puts on your computer, all inside the `rmt-platform` folder:
+
+- `.rmt-demo\venv`: a Python environment with the backend's pinned packages
+  (about the same list as `requirements.lock.txt`, minus `uvloop`, which
+  doesn't run on Windows). Made on the first run and reused after that.
+- `.rmt-demo\run-<id>`: a throwaway Git repository, the evidence database
+  and the server log for one run. Deleted when the run ends, unless you pass
+  `-KeepFiles`.
+
+It doesn't use or turn on Docker, WSL, Hyper-V or any other Windows feature,
+and it doesn't change PATH, services or system settings. RMT listens on
+`127.0.0.1:18765` only. If that port is taken, add `-Port 18800` (or any free
+port). To remove everything, delete the `.rmt-demo` folder.
 
 ## Troubleshooting
 
+- **`docker : The term 'docker' is not recognized`** (Windows PowerShell).
+  Docker isn't installed, or this window was opened before it was. The
+  quickest fix is to skip Docker and use
+  [Windows without Docker](#windows-without-docker). Otherwise follow one of
+  the Docker ways under Requirements, then check with `docker --version`.
 - **Port 8000 is already in use.** Pick another host port:
   `RMT_QUICKSTART_PORT=8099 docker compose run --rm showcase`. On PowerShell,
   set `$env:RMT_QUICKSTART_PORT = "8099"` first.

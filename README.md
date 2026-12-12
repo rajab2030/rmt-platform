@@ -34,7 +34,10 @@ RMT sits between the agent and those actions:
 
 You need [Git](https://git-scm.com/downloads) and
 [Docker](https://www.docker.com/products/docker-desktop/) (with Compose v2).
-No Python, no AI model, no accounts or keys. Everything runs on your own
+No Python, no AI model, no accounts or keys. On Windows you can skip
+Docker: `powershell -ExecutionPolicy Bypass -File quickstart\run-demo-windows.ps1`
+needs only Python 3.12+ and Git. See
+[Windows without Docker](quickstart/README.md#windows-without-docker). Everything runs on your own
 computer, and nothing outside it is touched.
 
 ```bash
