@@ -21,7 +21,7 @@ RMT is built for important actions that happen now and then, like releases,
 deployments, restarts and payments. It is not built for thousands of actions per
 second.
 
-## Try it in about 5 minutes
+## Try it in a few minutes
 
 You will run RMT on your own computer, then watch an example agent ask to
 create and remove a Git tag. RMT checks each request, holds the risky ones for

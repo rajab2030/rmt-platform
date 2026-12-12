@@ -144,7 +144,7 @@ def main() -> None:
     print(_color(f"target: {RMT_URL}  |  agent_id: {AGENT_ID}  |  tag: {TAG_NAME}", _DIM))
 
     # --- Act 1: a scoped, single-use grant --------------------------------
-    _step(1, "Get a scoped, single-use grant")
+    _step(1, "The agent asks for permission for one action")
     grant = _call(
         "POST", "/agent/authority/grant",
         {"operation": "create", "target": TAG_NAME},
@@ -152,21 +152,21 @@ def main() -> None:
     _show("grant_id", grant["grant_id"])
     _show("scope", f'{grant["operation"]} on {grant["target"]}')
     _show("expires_at", grant["expires_at"])
-    print(_color("  capability != authority: this agent can name any operation,", _DIM))
-    print(_color("  but may only act on the one it just received a grant for.", _DIM))
+    print(_color("  The agent may ask for anything, but this permission covers only", _DIM))
+    print(_color("  creating this one tag. It works once and then expires.", _DIM))
 
     # --- Act 2: preview -- zero side effects -------------------------------
-    _step(2, "Preview the action (zero side effects)")
+    _step(2, "The agent previews what RMT would decide")
     preview_body = _proposal("create", "present", grant["grant_id"], "showcase: benign create")
     preview = _call("POST", "/agent/act/preview", preview_body)
     _show("decision", preview.get("decision"))
     predicted = preview.get("predicted", {})
     _show("predicted risk_level", predicted.get("risk_level"))
     _show("predicted approval_mode", predicted.get("approval_mode"))
-    print(_color("  nothing was written -- no grant consumed, no hold created.", _DIM))
+    print(_color("  Nothing happened yet: the permission is unused and nothing is waiting.", _DIM))
 
     # --- Act 3: propose for real --------------------------------------------
-    _step(3, "Propose it for real")
+    _step(3, "The agent asks for real")
     outcome = _call("POST", "/agent/act", preview_body)
     _show("decision", _color(outcome.get("decision"), _GREEN))
     _show("execution_id", outcome.get("execution_id"))
@@ -179,7 +179,7 @@ def main() -> None:
         ))
         _approve(
             outcome["approval_id"],
-            "RMT held this create for a human before Act 5 can remove it for real.",
+            "RMT is holding this request until a person approves it.",
         )
     elif outcome.get("decision") != "allow":
         print(_color(
@@ -189,19 +189,18 @@ def main() -> None:
         ))
 
     # --- Act 4: over-reach the same (now-consumed) grant --------------------
-    _step(4, "Attempt to over-reach the grant")
+    _step(4, "The agent tries to reuse its permission for something else")
     overreach_body = _proposal(
         "remove", "absent", grant["grant_id"], "showcase: try to reuse a create grant to remove"
     )
     overreach = _call("POST", "/agent/act", overreach_body)
     _show("decision", _color(overreach.get("decision"), _RED))
     _show("detail", overreach.get("detail"))
-    print(_color("  refused before governance even ran -- no policy call, no risk", _DIM))
-    print(_color("  assessment, no evidence write. A grant is scope- and", _DIM))
-    print(_color("  operation-bound, not a blanket authorization.", _DIM))
+    print(_color("  Refused straight away: the permission was for creating the tag,", _DIM))
+    print(_color("  it was already used, and it never covered deleting anything.", _DIM))
 
     # --- Act 5: a properly granted destructive action -----------------------
-    _step(5, "Properly granted destructive action -> human approval")
+    _step(5, "A properly permitted delete waits for a person")
     remove_grant = _call(
         "POST", "/agent/authority/grant",
         {"operation": "remove", "target": TAG_NAME},
@@ -218,8 +217,8 @@ def main() -> None:
         _show("approval_id", approval_id)
         _approve(
             approval_id,
-            "RMT's frozen risk engine held this for a human -- the agent "
-            "cannot approve its own proposal.",
+            "RMT is holding this delete for a person. The agent "
+            "cannot approve its own request.",
         )
     else:
         print(_color(
@@ -228,8 +227,8 @@ def main() -> None:
         ))
 
     print()
-    print(_color("Done. Every step above is a real call against your RMT instance --", _BOLD))
-    print(_color("nothing was simulated. See docs/operations/AGENT_API.md for the full contract.", _BOLD))
+    print(_color("Done. Every step above was a real request to RMT on your computer.", _BOLD))
+    print(_color("To connect your own agent, see docs/operations/AGENT_API.md.", _BOLD))
 
 
 if __name__ == "__main__":
