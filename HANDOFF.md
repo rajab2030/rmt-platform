@@ -15,6 +15,28 @@
 Start the next session with the resume prompt below (see "Resume prompt").
 Read `RMT_CONTEXT.md` first, then this file.
 
+## Agent governance Phase 1b — agent-only token + fail-closed sudo (2026-12-10)
+
+Branch `agent-governance-phase1b`, not yet committed or deployed. Above Core only.
+
+- `RMT_CODING_AGENT_TOKENS` (`name:token,...`; env or systemd credential of
+  the same name): accepted only by `POST /coding-agent/propose` and
+  `GET /coding-agent/holds/{id}`. It is not an operator token, so it gets 401
+  everywhere else. `/decide` returns 403 for an agent token, and also for an
+  operator token whose name is an agent name (the legacy `claude-code`
+  operator token). The router-level `require_operator` in `main.py` is gone;
+  every coding-agent route authenticates per route.
+- The `sudo` rule is `fail_closed`. `/propose` returns `fail_closed: true` if
+  any fail-closed rule matches, so `sudo rm -rf` counts even though
+  recursive-delete wins classification. The hook then blocks on poll timeout
+  or poll failure instead of failing open. A backend that is unreachable at
+  propose time still fails open. The sudo pattern now also matches after a
+  newline, `(` or a backtick.
+- To deploy: add an agent token to `RMT_CODING_AGENT_TOKENS` on the service,
+  point `RMT_CODING_AGENT_TOKEN` in `.claude/settings.local.json` at it,
+  remove `claude-code` from the operator tokens, and restart. Still
+  cosmetic while the agent account has passwordless sudo.
+
 ## Agent governance Phase 1 — CAP-10 hook hardening (2026-12-08)
 
 Owner-authorized: "go ahead with Phase 1" of the agent-governance plan

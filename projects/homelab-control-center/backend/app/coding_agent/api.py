@@ -17,7 +17,9 @@ holds already use (``app/ops/notifications.py``) -- the hook only polls for
 matters here more than most: a human who never sees the hold otherwise finds
 out only after the command already went through unreviewed.
 """
-from fastapi import APIRouter, Depends, HTTPException
+import hmac
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel
 
 from app.coding_agent import config as coding_agent_config
@@ -25,7 +27,8 @@ from app.coding_agent import risk_rules
 from app.coding_agent.models import CommandHold
 from app.coding_agent.review import assess
 from app.coding_agent.store import command_hold_store
-from app.ops.auth import OperatorIdentity, require_operator
+from app.ops import ops_config
+from app.ops.auth import OperatorIdentity, _extract, require_operator
 from app.ops.notifications import notify_held
 
 router = APIRouter(prefix="/coding-agent", tags=["Coding Agent"])
@@ -36,6 +39,41 @@ def _disabled() -> HTTPException:
         status_code=503,
         detail="coding-agent governance disabled (RMT_CODING_AGENT_ENABLED)",
     )
+
+
+def _agent_name_for(presented: str | None) -> str | None:
+    """Constant-time match of a presented credential against the agent
+    tokens; the agent's name, or None."""
+    if presented is None:
+        return None
+    matched: str | None = None
+    for configured, name in coding_agent_config.agent_tokens().items():
+        if hmac.compare_digest(presented, configured):
+            matched = name
+    return matched
+
+
+def require_agent_or_operator(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_api_key: str | None = Header(default=None),
+) -> OperatorIdentity:
+    """Auth for the hook's two calls only (``/propose``, ``GET
+    /holds/{id}``): an ``RMT_CODING_AGENT_TOKENS`` agent token, or an
+    operator token. Everything else on this router stays operator-only."""
+    try:
+        auth_on = ops_config.auth_enabled()
+    except RuntimeError:
+        auth_on = False  # require_operator below answers the misconfig (503)
+    if auth_on:
+        name = _agent_name_for(_extract(authorization, x_api_key))
+        if name is not None:
+            try:
+                request.state.principal = name
+            except Exception:  # pragma: no cover
+                pass
+            return OperatorIdentity(name=name)
+    return require_operator(request, authorization, x_api_key)
 
 
 class ProposeBody(BaseModel):
@@ -57,7 +95,7 @@ class DecideBody(BaseModel):
 @router.post("/propose")
 def propose(
     body: ProposeBody,
-    operator: OperatorIdentity = Depends(require_operator),
+    operator: OperatorIdentity = Depends(require_agent_or_operator),
 ):
     """The hook's call. No rule match => auto-allow, no hold created, no
     evidence computed (zero cost on the common path). A match => a hold is
@@ -67,8 +105,12 @@ def propose(
 
     if body.file_path is not None:
         match = risk_rules.classify_path(body.file_path)
+        fail_closed = match is not None and match.rule.fail_closed
     else:
         match = risk_rules.classify(body.command, body.cwd)
+        fail_closed = match is not None and risk_rules.fail_closed(
+            body.command, body.cwd
+        )
     if match is None:
         return {"decision": "auto_allow"}
 
@@ -104,6 +146,9 @@ def propose(
             "evidence": [e.model_dump() for e in evidence],
             "verdict": verdict,
         },
+        # The hook BLOCKS (instead of failing open) if this hold is not
+        # decided in time.
+        "fail_closed": fail_closed,
     }
 
 
@@ -123,7 +168,7 @@ def list_holds(
 @router.get("/holds/{hold_id}")
 def get_hold(
     hold_id: str,
-    operator: OperatorIdentity = Depends(require_operator),
+    operator: OperatorIdentity = Depends(require_agent_or_operator),
 ):
     if not coding_agent_config.enabled():
         raise _disabled()
@@ -136,13 +181,28 @@ def get_hold(
 @router.post("/decide")
 def decide(
     body: DecideBody,
+    request: Request,
     operator: OperatorIdentity = Depends(require_operator),
 ):
     """The human decision. ``decided_by`` comes from the authenticated
     operator, not the request body -- same pattern ``/approve`` already
-    established."""
+    established. The governed agent can never decide: a credential that is
+    also an agent token, or an operator whose name is an agent name, is
+    refused (403)."""
     if not coding_agent_config.enabled():
         raise _disabled()
+    if ops_config.auth_enabled():
+        presented = _extract(
+            request.headers.get("authorization"), request.headers.get("x-api-key")
+        )
+        if (
+            _agent_name_for(presented) is not None
+            or operator.name in coding_agent_config.agent_names()
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="a coding-agent identity cannot decide holds",
+            )
     hold = command_hold_store.get(body.hold_id)
     if hold is None:
         raise HTTPException(status_code=404, detail="hold not found")

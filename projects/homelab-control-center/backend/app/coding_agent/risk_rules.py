@@ -26,6 +26,10 @@ class RiskRule:
     # and returns False to let the command through. A check that cannot
     # determine its answer must return True: undeterminable means review.
     refine: Callable[[str, str | None], bool] | None = None
+    # When True, a hold for this rule must never fail open: if no human
+    # decides before the hook's poll timeout (or the backend vanishes while
+    # it polls), the hook BLOCKS instead of letting the command through.
+    fail_closed: bool = False
 
 
 def _current_branch(cwd: str) -> str | None:
@@ -125,9 +129,12 @@ RULES: list[RiskRule] = [
     ),
     RiskRule(
         "sudo",
-        re.compile(r"(^|[;&|]\s*)sudo\b"),
+        # Command position: start, after ; & | (covers && and ||), a newline,
+        # or a subshell / command-substitution opener.
+        re.compile(r"(^|[;&|\n(`]\s*)sudo\b"),
         "medium",
         "elevated privilege",
+        fail_closed=True,
     ),
     RiskRule(
         "service-restart",
@@ -214,6 +221,19 @@ def classify(command: str, cwd: str | None = None) -> RiskMatch | None:
             continue
         return RiskMatch(rule=rule)
     return None
+
+
+def fail_closed(command: str, cwd: str | None = None) -> bool:
+    """True if ANY fail-closed rule matches ``command`` -- not only the first
+    match ``classify`` reports, so ``sudo rm -rf x`` (classified as
+    recursive-delete) still fails closed."""
+    for rule in RULES:
+        if not rule.fail_closed or not rule.pattern.search(command):
+            continue
+        if rule.refine is not None and not rule.refine(command, cwd):
+            continue
+        return True
+    return False
 
 
 def classify_path(file_path: str) -> RiskMatch | None:

@@ -19,8 +19,13 @@ through unreviewed while loudly saying so.
 Configuration (env, all optional):
   RMT_CODING_AGENT_URL            -- base URL of the RMT backend
                                       (default http://127.0.0.1:8000)
-  RMT_CODING_AGENT_TOKEN          -- operator bearer token (needed only if
-                                      the backend has RMT_AUTH_ENABLED on)
+  RMT_CODING_AGENT_TOKEN          -- bearer token (needed only if the
+                                      backend has RMT_AUTH_ENABLED on). Use
+                                      an RMT_CODING_AGENT_TOKENS *agent*
+                                      token: it can propose and poll but
+                                      can never decide a hold. An operator
+                                      token also works but lets the agent
+                                      approve its own holds.
   RMT_CODING_AGENT_POLL_TIMEOUT_S -- max seconds to wait for a human
                                       decision before failing open (default
                                       1800 -- 30 min). A live exercise found
@@ -42,6 +47,12 @@ Configuration (env, all optional):
                                       on purpose: the commonest fail-open is
                                       "backend unreachable", which a backend
                                       endpoint could never record.
+
+Fail-closed holds: if the propose response says ``fail_closed`` (today: any
+command matching the ``sudo`` rule), a hold that is not decided before the
+poll timeout, or whose backend disappears while polling, BLOCKS instead of
+failing open. A backend that is unreachable at propose time still fails open:
+the hook cannot know the rule without it.
 
 Governed tools: Bash (the command is proposed) and Edit / Write / MultiEdit
 / NotebookEdit (the real, symlink-resolved target path is proposed as
@@ -188,10 +199,15 @@ def main() -> None:
         file=sys.stderr,
     )
 
+    fail_closed = result.get("fail_closed") is True
+
     deadline = time.monotonic() + POLL_TIMEOUT_S
     while time.monotonic() < deadline:
         hold = _request("GET", f"/coding-agent/holds/{hold_id}")
         if hold is None:
+            if fail_closed:
+                _block(f"backend unreachable while polling fail-closed hold {hold_id}")
+                return
             _fail_open("backend unreachable while polling", context)
             return
         status = hold.get("status")
@@ -203,6 +219,9 @@ def main() -> None:
             return
         time.sleep(POLL_INTERVAL_S)
 
+    if fail_closed:
+        _block(f"no decision within timeout on fail-closed hold {hold_id}")
+        return
     _fail_open("no decision within timeout", context)
 
 
