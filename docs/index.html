@@ -73,6 +73,7 @@ pre{background:var(--con);color:var(--con-ink);padding:16px 18px;border-radius:1
 .copy{position:absolute;top:10px;right:10px;min-height:36px;padding:0 12px;border-radius:6px;border:1px solid #4a515a;background:#1b2026;color:#e6e9ed;font:600 13px Inter,sans-serif;cursor:pointer}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
 ul.lim{padding-left:1.1em;margin:0}ul.lim li{margin-bottom:10px;max-width:68ch}
+.offer{border:2px solid var(--gold);border-radius:12px;padding:22px;background:var(--gold-bg)}
 footer{padding:28px max(5vw,16px) 40px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
 @media(max-width:860px){.hero,.two{grid-template-columns:1fr}.grid3{grid-template-columns:1fr}}
 @media(max-width:560px){.row{grid-template-columns:1fr}.row .r{border-left:0;border-top:3px solid var(--gold)}.row.head{display:none}.row .w::before{content:"Without RMT: ";font-weight:600}.row .r::before{content:"With RMT: ";font-weight:600}}
@@ -192,11 +193,16 @@ docker compose run --rm showcase</pre>
 </section>
 
 <section class="band">
-  <div class="wrap">
+  <div class="wrap two">
     <div>
       <h2>Tell us where you got stuck</h2>
       <p>RMT is early and has few users so far. If you try the demo, a short note on what was confusing helps more than anything else.</p>
       <div class="actions"><a class="btn main" href="https://github.com/rajab2030/rmt-platform/discussions">Share feedback</a></div>
+    </div>
+    <div class="offer">
+      <h3>Free setup help, for a limited time</h3>
+      <p>Until 31 January 2027, the first five people who ask get free help setting up RMT for their own agent or homelab.</p>
+      <p style="margin:0"><a href="https://github.com/rajab2030/rmt-platform/discussions">Ask in Discussions</a> and say what you'd like RMT to watch.</p>
     </div>
   </div>
 </section>
