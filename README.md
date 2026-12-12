@@ -1,4 +1,4 @@
-# RMT Platform
+# RMT — ask me first, for AI agents
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/rmt-logo.svg"><img src="docs/assets/brand/rmt-logo-light.svg" alt="RMT — Risk-Mitigated Transactions Platform" width="640"></picture></p>
 
@@ -6,45 +6,36 @@
 
 **English** · [العربية](README.ar.md)
 
-**Policy checks, approval holds, and execution evidence for AI-agent actions.**
+**RMT is a free, open-source "ask me first" layer for AI agents.** It checks
+each action an agent sends through it, holds the risky ones until a person
+says yes, and keeps a record of what really happened.
 
-**New here? Start with [Getting started](GETTING_STARTED.md): what RMT does, in plain words, and a 5-minute trial.**
-
-[Project website](https://rajab2030.github.io/rmt-platform/) ·
-[Read the Git-tag walkthrough](https://rajab2030.github.io/rmt-platform/agent-action-audit-trail.html) ·
+[Try it in 2 minutes](#try-it-in-2-minutes) ·
+[Watch it in your browser](https://rajab2030.github.io/rmt-platform/) ·
 [Ask a question](https://github.com/rajab2030/rmt-platform/discussions)
 
-## The problem
+## Who it's for
 
-An AI agent wants to run a risky action: delete a Git tag, restart a service,
-force-push a branch. **Who decides?** And afterwards, what proves who allowed
-it and what actually happened?
+You let an AI agent (a coding agent like Claude Code, or your own script)
+run commands on your machine, your repo or your homelab. Most of what it does
+is harmless. A few things are not: a force-push, a hard reset, deleting a
+folder, deleting a release tag, restarting a service.
 
-## The answer, in three lines
+RMT sits between the agent and those actions:
 
-1. **Policy check.** Every action submitted through RMT is policy-checked and
-   risk-rated before it can reach an executor. An agent can preview the
-   decision first, with no side effects.
-2. **Approval hold.** Actions that need approval are held; nothing runs until
-   an authenticated operator approves.
-3. **Execution evidence.** Each decision, approval, execution and verification
-   is recorded in a linked evidence trail that can be exported as a signed
-   bundle and checked offline.
+| Without RMT | With RMT |
+|---|---|
+| The agent runs the risky command, and you find out later. | The command waits. You see what it wants to do and why it's risky, then say yes or no. |
+| The agent's permission covers everything it can reach. | Permission covers one action on one target, can be used once, and expires. |
+| "Did that actually work?" is a guess. | RMT checks the result afterwards. "Couldn't check" is shown as that, never as success. |
+| No trail of who allowed what. | Every request, decision, approval and result is saved and linked, and can be exported. |
 
-![Local Git-tag walkthrough showing a scoped grant, preview, proposal decisions, a refused grant reuse, and approval and execution outcomes](docs/assets/agent-governance-demo.gif)
+## Try it in 2 minutes
 
-*Animated excerpts from a recorded local walkthrough; approval inputs automated
-for this demo.*
-[Transcript, setup, and limitations](docs/assets/agent-governance-demo.md).
-
-[Try the local showcase](tools/rmt-showcase-agent/README.md) ·
-[One-command local trial (test only)](demo/README.md) ·
-[Agent API](docs/operations/AGENT_API.md) ·
-[Guarantees and limits](docs/RMT_GUARANTEES.md)
-
-## Try it in about two minutes
-
-You need Docker with Compose v2. No Python, LLM, or secrets.
+You need [Git](https://git-scm.com/downloads) and
+[Docker](https://www.docker.com/products/docker-desktop/) (with Compose v2).
+No Python, no AI model, no accounts or keys. Everything runs on your own
+computer, and nothing outside it is touched.
 
 ```bash
 git clone https://github.com/rajab2030/rmt-platform.git
@@ -52,113 +43,77 @@ cd rmt-platform
 docker compose run --rm showcase
 ```
 
-This builds a local RMT backend (published on `127.0.0.1` only), creates a
-disposable Git repository inside the container, and runs a five-act
-walkthrough against it. When an action is held, press **Enter** to approve it
-as the operator. `docker compose down` stops it and discards all evidence.
+An example agent asks to create and then delete a Git tag in a throwaway
+repository. When RMT holds a request, press **Enter** to approve it: you are
+the person in charge. When you're done, `docker compose down` stops
+everything and deletes the demo's records.
 
-What the walkthrough shows:
+![Recorded local walkthrough: a scoped permission, a preview, a held request, a refused reuse, and approved actions with their checked results](docs/assets/agent-governance-demo.gif)
 
-- A grant scoped to one operation and target.
-- A policy/risk preview before submitting an action.
-- A create proposal and its returned decision.
-- A refused attempt to reuse the earlier grant for removal.
-- A separately granted removal proposal, approval when required, and the
-  reported execution and verification outcomes.
+*Excerpts from a recorded local run; the approvals were automated for the
+recording.* [Transcript and setup](docs/assets/agent-governance-demo.md).
 
-Details and troubleshooting: [quickstart guide](quickstart/README.md).
-Without Docker: [showcase client](tools/rmt-showcase-agent/README.md).
+No Docker? Use the [step-by-step guide](GETTING_STARTED.md) (Python 3.12).
+Trouble? See the [quickstart troubleshooting](quickstart/README.md#troubleshooting).
 
-## Limits — what this doesn't claim
+## Use it with Claude Code
 
-- **Trusted operator.** RMT is built for trusted-operator environments. It's
-  not a defence against someone who already controls the host.
-- **One credential in the demo.** The quickstart turns authentication off, so
-  the same `local-dev` identity grants, proposes and approves. It doesn't
-  demonstrate independent approver identities.
-- **Only what goes through RMT is governed.** Host access and any operation
-  outside the gateway stay outside the boundary.
-- Approval depends on policy, so not every action needs a human. An absent
-  verification result is not a verified success. There is no general
-  exactly-once guarantee.
+A small hook makes Claude Code ask RMT before each shell command. Commands that
+match a short list of risky patterns (force-push, hard reset, recursive
+delete, `git clean -f`, `sudo`, service restarts) wait for your decision.
+Everything else runs straight away.
 
-See [guarantees and limits](docs/RMT_GUARANTEES.md), the
-[threat model](docs/RMT_THREAT_MODEL.md), and the
-[security remediation status](docs/RMT_SECURITY_REMEDIATION.md).
+[Set it up in your own project](tools/claude-code-guard/README.md).
 
-## Govern Claude Code's shell commands (RMT-CAP-10)
+It's a safety net for an agent that cooperates, not a lock: if RMT isn't
+reachable, the command runs with a warning, and only the listed patterns are
+held.
 
-The same idea applied to a coding agent. A Claude Code `PreToolUse` hook sends
-each Bash command to RMT first. Commands matching a short list of risky
-patterns (force-push, hard reset, recursive delete, `git clean -f`, `sudo`,
-service restarts) are held for your decision, with a review built only from
-checkable evidence, never from an LLM's opinion. Everything else runs
-immediately.
+## What RMT doesn't promise
 
-It fails open: if RMT is unreachable, including while a command waits for a
-decision, the command runs with a warning. It covers only the listed
-patterns, and it ships disabled. Treat it as a safety net for a cooperating
-agent, not a security boundary.
+Read this before you rely on it:
 
-[Install it in your own project](tools/claude-code-guard/README.md) ·
-[capability record](docs/RMT_CAPABILITIES_EVIDENCE.md) (section "RMT-CAP-10").
+- **It only sees what goes through it.** Anything done directly on the
+  machine, or by a tool that doesn't call RMT, is outside it.
+- **It assumes you trust the people running it.** It's not a defence against
+  someone who already controls the computer.
+- **Not every action needs a person.** Your rules decide which actions are held.
+- **The quick demo uses one identity**, so you approve your own agent's
+  requests. In real use, different people can hold those roles.
+- **It's built for occasional, important actions** (releases, deletions,
+  restarts, payments), not thousands of actions a second.
 
-## Where RMT fits
+Full detail: [guarantees and limits](docs/RMT_GUARANTEES.md) ·
+[threat model](docs/RMT_THREAT_MODEL.md).
 
-RMT targets discrete, observable operations at low-to-moderate volume, with
-human approval available for the risky subset. It doesn't fit sub-second
-latency paths, high-throughput fan-out, or actions with no observable outcome.
+## Help shape it
 
-The domain-agnostic Core provides the common lifecycle:
-**Understand → Decide → Govern → Authorize → Execute → Verify → Learn**.
-Domains consume that lifecycle without embedding their rules into Core.
-See the [Master Definition](docs/RMT_MASTER_DEFINITION.md) for the platform's
-identity and boundaries, and [current project context](RMT_CONTEXT.md) for
-the accepted Core state and capabilities built above it.
+RMT is early and has few users so far. The most useful thing you can do is try
+the 2-minute demo and tell us where you got stuck:
 
-## Documentation
+- [Share feedback or a setup report](https://github.com/rajab2030/rmt-platform/discussions)
+- [Pick a starter issue](https://github.com/rajab2030/rmt-platform/contribute)
+- [Contributing guide](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 
-- [`docs/operations/AGENT_API.md`](docs/operations/AGENT_API.md) — the
-  integration guide for an external agent/caller: full lifecycle, decision
-  vocabulary, the evidence-receipt contract, what's guaranteed vs. not.
-- [`docs/RMT_GUARANTEES.md`](docs/RMT_GUARANTEES.md) — what each lifecycle stage
-  does and does **not** assert, in plain language.
-- [`docs/RMT_THREAT_MODEL.md`](docs/RMT_THREAT_MODEL.md) — assets, trust
-  boundary, assumed adversary, attack surface, residual risks.
-- [`docs/operations/METRICS.md`](docs/operations/METRICS.md) — every
-  `/metrics` signal, the PromQL for decisions/min and approval latency, and
-  where RMT's own alerting already lives.
-- [`docs/RMT_CAPABILITIES_EVIDENCE.md`](docs/RMT_CAPABILITIES_EVIDENCE.md) —
-  the evidence ledger for every capability built on the Core, including live
-  exercises.
-- [`docs/RMT_FROZEN_CORE_DEBT.md`](docs/RMT_FROZEN_CORE_DEBT.md) — every
-  recorded frozen-Core gap, its compensating control, and its trigger to
-  revisit.
-- [`docs/RMT_IMPROVEMENT_ROADMAP.md`](docs/RMT_IMPROVEMENT_ROADMAP.md) —
-  prioritized improvements to the platform as it stands.
-- [`docs/RMT_CAP_09_PROPOSAL.md`](docs/RMT_CAP_09_PROPOSAL.md) /
-  [`docs/RMT_CAP_09_IMPLEMENTATION.md`](docs/RMT_CAP_09_IMPLEMENTATION.md) —
-  **Governed Operations Console (RMT-CAP-09)**: an evidence viewer and approval
-  queue, with approve/reject through the existing governed endpoint.
+## For the curious: how it works inside
 
-For contributors and maintainers:
-[`CONTRIBUTING.md`](CONTRIBUTING.md) · [`SECURITY.md`](SECURITY.md) ·
-[`RMT_CONTEXT.md`](RMT_CONTEXT.md) (project status and next action) ·
-[`AGENTS.md`](AGENTS.md) (the operating contract for AI coding agents).
+Every action goes through the same seven steps:
+**Understand → Decide → Govern → Authorize → Execute → Verify → Learn.**
+That shared core is fixed and tested; new uses (Git, Docker in a homelab,
+coding agents) are added as modules around it, without changing it.
 
-## Homelab domain (the platform's first proving ground)
+- [Agent API](docs/operations/AGENT_API.md): connect your own agent
+- [What RMT is and isn't](docs/RMT_MASTER_DEFINITION.md)
+- [Capabilities and their evidence](docs/RMT_CAPABILITIES_EVIDENCE.md)
+- [Metrics](docs/operations/METRICS.md) ·
+  [Improvement roadmap](docs/RMT_IMPROVEMENT_ROADMAP.md)
+- [Project status](RMT_CONTEXT.md) ·
+  [Rules for AI coding agents working on this repo](AGENTS.md)
 
-Before RMT governed anything else, it was built and validated against a
-real, low-stakes domain: this host's own homelab services. That domain is
-still live and still governed by RMT — restarts, health checks, and remediation
-all go through the same governed lifecycle as everything else — but it is
-the platform's first proof, not its identity.
-
-- Host: Windows + VMware Workstation, guest Ubuntu Server 22.04 LTS, Docker.
-- Live, governed services: Portainer, Uptime Kuma, Dozzle.
-- All Docker compose files and scripts are version controlled with Git;
-  Docker volumes are backed up separately.
+RMT was first built and tested on its author's own homelab (Portainer,
+Uptime Kuma and Dozzle on Ubuntu with Docker), where restarts and health
+checks still go through it.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE): free to use, change and share.
