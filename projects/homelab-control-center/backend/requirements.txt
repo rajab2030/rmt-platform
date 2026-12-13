@@ -7,13 +7,13 @@
 # Keep versions here in sync with the lock file.
 
 # --- runtime ---
-fastapi==0.165.0
-uvicorn[standard]==0.55.0
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
 docker==7.2.0
 pydantic==2.14.4
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
 PyYAML==6.0.4
 
 # --- test only ---
 pytest==9.2.0
-httpx2==2.17.0
+httpx2==2.18.1
