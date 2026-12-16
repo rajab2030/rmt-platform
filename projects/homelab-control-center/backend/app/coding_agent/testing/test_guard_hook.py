@@ -17,7 +17,9 @@ pytestmark = pytest.mark.skipif(not HOOK.exists(), reason="hook script not in th
 
 class _Stub:
     """Minimal backend: answers /propose with ``propose`` and every hold poll
-    with ``hold``; records the proposed bodies."""
+    with ``hold``; records the proposed bodies. ``hold`` may be a list: polls
+    take its entries in order (the last one repeats), and a ``None`` entry
+    answers that poll with HTTP 500, i.e. one failed poll."""
 
     def __init__(self, propose, hold=None):
         self.propose, self.hold, self.bodies = propose, hold, []
@@ -28,6 +30,11 @@ class _Stub:
                 pass
 
             def _send(self, obj):
+                if obj is None:
+                    self.send_response(500)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 data = json.dumps(obj).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
@@ -41,7 +48,10 @@ class _Stub:
                 self._send(stub.propose)
 
             def do_GET(self):
-                self._send(stub.hold)
+                if isinstance(stub.hold, list):
+                    self._send(stub.hold.pop(0) if len(stub.hold) > 1 else stub.hold[0])
+                else:
+                    self._send(stub.hold)
 
         self.server = HTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}"
@@ -55,11 +65,12 @@ class _Stub:
 def run_hook(tmp_path):
     log = tmp_path / "state" / "fail_open.jsonl"
 
-    def run(payload, url="http://127.0.0.1:9", timeout_s="5", raw=None):
+    def run(payload, url="http://127.0.0.1:9", timeout_s="5", raw=None, grace_s="30"):
         env = {
             **os.environ,
             "RMT_CODING_AGENT_URL": url,
             "RMT_CODING_AGENT_POLL_TIMEOUT_S": timeout_s,
+            "RMT_CODING_AGENT_POLL_UNREACHABLE_S": grace_s,
             "RMT_CODING_AGENT_FAIL_OPEN_LOG": str(log),
         }
         env.pop("RMT_CODING_AGENT_TOKEN", None)
@@ -143,6 +154,34 @@ def test_undecided_hold_times_out_fails_open_and_is_logged(run_hook):
     assert proc.returncode == 0
     assert events[0]["reason"] == "no decision within timeout"
     assert events[0]["hold_id"] == "h9"
+
+
+def test_transient_poll_failures_do_not_end_the_hold(run_hook):
+    # Live finding 2026-12-11: one poll that stalled past the request timeout
+    # ended hold eaba8340 and let a push to master through undecided.
+    stub = _Stub({"decision": "hold", "hold_id": "h2", "review": {}},
+                 [None, None, {"status": "pending"}, None,
+                  {"status": "rejected", "decided_by": "owner"}])
+    try:
+        proc, events = run_hook(_bash("git push origin master"), url=stub.url, timeout_s="20")
+    finally:
+        stub.close()
+    assert proc.returncode == 2
+    assert "BLOCKED: rejected by owner" in proc.stderr
+    assert events == []
+
+
+def test_poll_failures_past_the_grace_window_fail_open_and_are_logged(run_hook):
+    stub = _Stub({"decision": "hold", "hold_id": "h3", "review": {}}, [None])
+    try:
+        proc, events = run_hook(_bash("git push origin master"), url=stub.url,
+                                timeout_s="20", grace_s="1")
+    finally:
+        stub.close()
+    assert proc.returncode == 0
+    assert len(events) == 1
+    assert events[0]["reason"].startswith("backend unreachable while polling")
+    assert events[0]["hold_id"] == "h3"
 
 
 def test_unexpected_decision_fails_open_and_is_logged(run_hook):

@@ -40,6 +40,14 @@ Configuration (env, all optional):
                                       seconds) in .claude/settings.json --
                                       Claude Code kills the hook process at
                                       that mark regardless of this value.
+  RMT_CODING_AGENT_POLL_UNREACHABLE_S -- how long hold polls may keep
+                                      failing in a row before the backend
+                                      counts as gone (default 30). A single
+                                      failed or stalled poll is retried, not
+                                      treated as an outage: a live finding
+                                      (2026-12-11) had one poll stall past
+                                      the request timeout end a hold and let
+                                      a push to master through undecided.
   RMT_CODING_AGENT_FAIL_OPEN_LOG  -- where fail-open events are appended as
                                       JSON lines (default
                                       $XDG_STATE_HOME/rmt/coding_agent_fail_open.jsonl,
@@ -69,6 +77,7 @@ from datetime import datetime, timezone
 BASE_URL = os.environ.get("RMT_CODING_AGENT_URL", "http://127.0.0.1:8000")
 TOKEN = os.environ.get("RMT_CODING_AGENT_TOKEN")
 POLL_TIMEOUT_S = float(os.environ.get("RMT_CODING_AGENT_POLL_TIMEOUT_S", "1800"))
+POLL_UNREACHABLE_S = float(os.environ.get("RMT_CODING_AGENT_POLL_UNREACHABLE_S", "30"))
 POLL_INTERVAL_S = 2.0
 REQUEST_TIMEOUT_S = 5.0
 FILE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -202,14 +211,22 @@ def main() -> None:
     fail_closed = result.get("fail_closed") is True
 
     deadline = time.monotonic() + POLL_TIMEOUT_S
+    failing_since = None
     while time.monotonic() < deadline:
         hold = _request("GET", f"/coding-agent/holds/{hold_id}")
         if hold is None:
+            now = time.monotonic()
+            if failing_since is None:
+                failing_since = now
+            if now - failing_since < POLL_UNREACHABLE_S:
+                time.sleep(POLL_INTERVAL_S)
+                continue
             if fail_closed:
                 _block(f"backend unreachable while polling fail-closed hold {hold_id}")
                 return
             _fail_open("backend unreachable while polling", context)
             return
+        failing_since = None
         status = hold.get("status")
         if status == "approved":
             _allow(f"approved by {hold.get('decided_by')}")
