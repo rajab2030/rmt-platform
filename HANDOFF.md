@@ -15,6 +15,21 @@
 Start the next session with the resume prompt below (see "Resume prompt").
 Read `RMT_CONTEXT.md` first, then this file.
 
+## Agent governance — rule false positives on inert text (2026-12-16)
+
+Branch `agent-governance-heredoc-fp`, above Core only. New
+`app/coding_agent/inert_text.py`: `classify` and `fail_closed` now mask
+text the shell never executes before matching (comments, data heredocs to
+`cat`/`tee`/`git commit`/`gh`, `python -` heredocs that use no process or
+dynamic-code API, quoted strings of `echo`/`printf`/`grep`/`jq`/plain `sed`,
+commit messages). Masking is all-or-nothing per command: any command outside
+a small allowlist (`bash`, `ssh`, `xargs`, `./x`, `make` ...), a write to an
+executed location (rc files, `*.sh`, git hooks, systemd, cron, sudoers),
+a risky env assignment, or anything unparseable leaves the command matched
+exactly as before. Replaying the 70 stored command holds: 7 false positives
+cleared, every real match kept. Not deployed: the live guard keeps the old
+behavior until the service restarts on the merged code.
+
 ## Agent governance Phase 1b — deployed on the laptop host (2026-12-15)
 
 - PR #48 merged 2026-12-12 (squash `f8ea2c6`). The owner restarted

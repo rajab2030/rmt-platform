@@ -12,6 +12,8 @@ import subprocess
 from dataclasses import dataclass
 from typing import Callable
 
+from app.coding_agent.inert_text import mask_inert_text
+
 DEFAULT_BRANCHES = frozenset({"master", "main"})
 
 
@@ -213,7 +215,11 @@ def classify(command: str, cwd: str | None = None) -> RiskMatch | None:
     Recursive deletion is reviewed even under /tmp: textual prefixes cannot
     prove confinement in the presence of traversal, symlinks or shell syntax.
     These patterns recognize common commands; they are not a shell sandbox.
+
+    Text the shell never executes (comments, data heredocs, commit messages,
+    search patterns) is masked first; see ``inert_text``.
     """
+    command = mask_inert_text(command)
     for rule in RULES:
         if not rule.pattern.search(command):
             continue
@@ -227,6 +233,7 @@ def fail_closed(command: str, cwd: str | None = None) -> bool:
     """True if ANY fail-closed rule matches ``command`` -- not only the first
     match ``classify`` reports, so ``sudo rm -rf x`` (classified as
     recursive-delete) still fails closed."""
+    command = mask_inert_text(command)
     for rule in RULES:
         if not rule.fail_closed or not rule.pattern.search(command):
             continue
