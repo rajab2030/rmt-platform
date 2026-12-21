@@ -1037,3 +1037,99 @@ unchanged and complete — no hygiene fix was made this run.
    command through — a fail-closed design decision security readers
    specifically look for, with the enforcement code to back it up
    (`#48`, agent governance phase 1b).
+
+## 2026-12-21
+
+**Repo:** rajab2030/rmt-platform
+**Description:** A free "ask me first" layer for AI agents: risky actions wait for your yes, and every action leaves a record you can check. 2-minute local demo.
+**Last push:** 2026-12-20T01:43:01Z
+
+| Metric | Value |
+|---|---|
+| Stars | 0 |
+| Forks | 3 |
+| Topics | agent-governance, ai-agents, ai-governance, audit-trail, control-plane, devops-automation, homelab, llm-agents, policy-engine, risk-management (all 10 expected topics present) |
+
+Traffic data (trailing 14-day window, 2026-12-07 through 2026-12-20 — `gh api`
+was reachable this run):
+
+| Metric (trailing 14 days) | Value |
+|---|---|
+| Views | 2 (1 unique visitor) |
+| Clones | 308 (124 unique cloners) |
+| Top referrers | none recorded |
+| Top popular paths | `/rajab2030/rmt-platform` ("Overview") — 1 view / 1 unique; `/rajab2030/rmt-platform/issues` ("/issues") — 1 view / 1 unique |
+
+**Deltas vs. prior entry (2026-12-14):**
+
+- Stars: 0 → 0 (no change, sixteen consecutive tracked weeks now)
+- Forks: 2 → 3 (+1) — the first new fork since 2026-09-20 (three months with
+  no change). `gh api repos/rajab2030/rmt-platform/forks` identifies it as
+  `KristofersJurevics`, created 2026-12-19. No way to tell intent from the
+  API alone (genuine interest vs. mirror/bot), but it lands the same week as
+  the first non-zero view count in a month, which is at least consistent
+  with a real visitor rather than only crawler/CI traffic.
+- Views (trailing 14d): 0 (0 unique) → 2 (1 unique) — first non-zero view
+  week after three zero-view weeks in the last four entries.
+- Clones (trailing 14d): 294 (125 unique) → 308 (124 unique) — a small
+  increase (+14 total, ~+5%), unique cloners essentially flat (-1). No
+  referrer evidence behind it, same as every prior week — still reads as
+  CI/bot/mirror traffic rather than a real change in interest.
+- Popular paths: last week recorded none; this week shows two, each at a
+  single view — the repo Overview and, notably, the **Issues tab**, which
+  this log has not seen appear in popular paths before. Too little volume
+  to draw a conclusion, but it's the kind of path a prospective user or
+  contributor checks before trying something, not a crawler pattern.
+
+Repo-side, the week's real work was reliability hardening on the
+self-governing coding-agent guard highlighted in the last two entries: PR
+#54 (`08e06b9`, "stop rules matching text the shell never executes") adds
+`app/coding_agent/inert_text.py`, which masks text a shell command never
+actually executes — comments, data heredocs piped to `cat`/`tee`/`git
+commit`/`gh`, `python -` heredocs that call no process or dynamic-code API,
+quoted strings passed to `echo`/`printf`/`grep`/`jq`/plain `sed`, and commit
+messages — before the risk rules try to match it, so a `sudo`-looking string
+sitting inertly inside a heredoc no longer trips a false positive. Masking
+is deliberately all-or-nothing per command: anything outside a small
+allowlist, a write to a location that actually gets executed (rc files,
+`*.sh`, git hooks, systemd, cron, sudoers), a risky env assignment, or
+anything the classifier can't parse is left matched exactly as before, so
+the fix narrows false positives without opening a bypass. Replayed against
+the 70 stored command holds: 7 false positives cleared, zero real matches
+lost. PR #55 (`ead4131`) fixed the companion failure mode that let a push
+through undecided on 2026-12-11 — one stalled `GET
+/coding-agent/holds/{id}` poll past its 5s timeout had been treated as "hold
+gone" and let the command through; the hook now tolerates poll failures for
+a configurable window (`RMT_CODING_AGENT_POLL_UNREACHABLE_S`, default 30s)
+and a single good poll resets it. Both are deployed: the owner restarted the
+service at 21:19 UTC on 2026-12-20 on `master`, so a heredoc containing
+`sudo` text now passes the fail-closed rule in production, not just in
+tests. All above-Core, no `app/core` change. A spot check of README-
+referenced links (badges, `README.ar.md`, `GETTING_STARTED.md`,
+`quickstart/README.md`, the demo assets, and the dozen `docs/RMT_*`/
+`docs/operations/*` links in the README's reference section) found every
+target present, and repo topics are unchanged and complete — no hygiene fix
+was made this run.
+
+**Suggested next actions (outside GitHub):**
+
+1. **Write up the inert-text false-positive fix (#54) for r/programming**
+   (https://www.reddit.com/r/programming/submit) — not yet pitched to this
+   log's any prior week (distinct from r/netsec, r/devops, r/sysadmin,
+   r/homelab, r/selfhosted, r/LocalLLaMA already used). The story is general-
+   interest engineering, not security-niche: "how do you narrow false
+   positives in a pattern-matching guard without weakening it" — the
+   all-or-nothing masking design and the 7-cleared/0-lost replay result
+   against 70 real stored holds is a concrete, verifiable number to lead
+   with, and the companion fail-safe fix (#55, don't let a timed-out poll
+   silently approve a push) rounds out the "we found a real gap and closed
+   it both ways" narrative.
+2. **Submit the repo to Hacker Newsletter** (https://hackernewsletter.com/,
+   via its submission link) — a curated weekly digest with a broader,
+   less security/devops-specific readership than every outlet suggested so
+   far (Reddit, Show HN, Lobsters, Changelog News, Console.dev, DevOps
+   Weekly, Self-Hosted Weekly, IndieHackers). Worth trying now specifically
+   because this week produced the first fork in three months alongside the
+   first non-zero view count in a month — a small but real signal that a
+   wider, less specialist pass at the README is worth another attempt this
+   month.
