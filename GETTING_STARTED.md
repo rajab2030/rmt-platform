@@ -101,6 +101,46 @@ are for macOS or Linux.
 4. **A refusal:** the agent tried to reuse its permission for something else, and RMT refused.
 5. **A result:** after approval, RMT ran the action, checked the result, and recorded it.
 
+## Use it for a real task: tag a release
+
+After the trial, `tools/rmt-showcase-agent/rmt_release_tagger.py` shows how to
+use RMT for something you might actually do. It asks RMT to create one release
+tag, and RMT holds the request until you approve it.
+
+With RMT still running (Option B above), from the `rmt-platform` folder:
+
+```bash
+cd tools/rmt-showcase-agent
+export RMT_TOKEN=rmt-demo-token
+
+# Preview only: shows what RMT would decide, creates nothing.
+python3 rmt_release_tagger.py v1.0.0 --dry-run
+
+# For real: RMT holds the request, and you approve by typing the tag name.
+python3 rmt_release_tagger.py v1.0.0
+```
+
+Good to know:
+
+- **It only creates tags.** Removing one is not part of this script.
+- **Approving takes a human.** You must type the tag name exactly. Anything
+  else rejects the request, and if there is no keyboard input the request stays
+  held. There is no auto-approve option.
+- **Success means both steps worked.** The script reports whether the tag was
+  created and whether RMT verified it. It only exits with `0` when both are
+  true. Other exit codes: `1` error, `2` refused, rejected or left held, `3`
+  created but not verified, `4` dry run.
+- **It works on the repository RMT is configured with.** That is
+  `RMT_AGENT_GIT_REPO_PATH` on the RMT server. The script sends only the tag
+  name, never a path. Point RMT at a copy, not at a repository you care about.
+- **You approve your own request.** With one token you grant, request and approve
+  as the same person, so this is a confirmation step, not a second pair of eyes.
+- **If the tag already exists,** the script reports the failure instead of a
+  success.
+
+This script was tested against the no-Docker setup (Option B) with a throwaway
+repository. It was not run against the Docker setup.
+
 ## Where to go next
 
 - **Ask a question or share feedback:**
