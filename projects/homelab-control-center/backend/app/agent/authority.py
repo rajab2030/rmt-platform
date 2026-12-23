@@ -2,10 +2,12 @@
 
 An agent may technically be able to name any operation; it may only act on one
 for which it holds a valid grant. Grants are:
-  * operation- and target-scoped,
+  * operation-, target- and domain-scoped (``operational_context``),
   * time-limited (``AGENT_GRANT_TTL_SECONDS``),
-  * single-use (consumed when a proposal is accepted into the governed
-    pipeline -- executed or held; not consumed on a pre-boundary denial).
+  * single-use: ``claim`` checks and consumes in one atomic step *before* the
+    proposal enters the governed pipeline, so concurrent proposals cannot share
+    a grant. It is handed back (``release``) only when governance refused the
+    proposal, i.e. nothing was executed or held.
 
 RMT-CAP-08: durably backed (a grant survives a process restart) via the same
 ``DurableStore`` extension point six frozen-Core evidence stores already use
@@ -18,6 +20,7 @@ its own above-Core persistence.
 This is not a governed mutation path -- a grant just lets the agent submit a
 proposal that still passes full policy / risk / approval.
 """
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -35,6 +38,7 @@ class AuthorityGrant(BaseModel):
     grant_id: str
     operation: str
     target: str
+    operational_context: str = "homelab"
     granted_by: str
     expires_at: datetime
     consumed: bool = False
@@ -46,6 +50,7 @@ class AuthorityGrant(BaseModel):
             "grant_id": self.grant_id,
             "operation": self.operation,
             "target": self.target,
+            "operational_context": self.operational_context,
             "granted_by": self.granted_by,
             "expires_at": self.expires_at.isoformat(),
             "consumed": self.consumed,
@@ -94,6 +99,8 @@ class AuthorityStore:
             if storage is not None
             else AuthorityGrantStorage(file_path=EVIDENCE_DB_PATH)
         )
+        # Serializes claim/release/consume (single-process deployment).
+        self._lock = threading.Lock()
 
     def reset(self) -> None:
         self._storage.clear()
@@ -104,6 +111,7 @@ class AuthorityStore:
         target: str,
         granted_by: str,
         ttl_seconds: int | None = None,
+        operational_context: str = "homelab",
     ) -> AuthorityGrant:
         ttl = (
             loop_config.AGENT_GRANT_TTL_SECONDS
@@ -114,13 +122,20 @@ class AuthorityStore:
             grant_id=uuid.uuid4().hex[:12],
             operation=operation,
             target=target,
+            operational_context=operational_context,
             granted_by=granted_by,
             expires_at=_now() + timedelta(seconds=ttl),
         )
         self._storage.save(g)
         return g
 
-    def check(self, grant_id, operation: str, target: str):
+    def check(
+        self,
+        grant_id,
+        operation: str,
+        target: str,
+        operational_context: str = "homelab",
+    ):
         """Return ``(ok: bool, reason: str)``. Does not consume."""
         g = self._storage.get_by_id(grant_id) if grant_id else None
         if g is None:
@@ -129,16 +144,39 @@ class AuthorityStore:
             return False, "grant_consumed"
         if g.expires_at <= _now():
             return False, "grant_expired"
-        if g.operation != operation or g.target != target:
+        if (
+            g.operation != operation
+            or g.target != target
+            or g.operational_context != operational_context
+        ):
             return False, "grant_scope_mismatch"
         return True, "ok"
 
+    def claim(
+        self, grant_id, operation: str, target: str, operational_context: str
+    ):
+        """Atomically :meth:`check` and consume. Exactly one caller can get
+        ``(True, "ok")`` for a grant."""
+        with self._lock:
+            ok, reason = self.check(
+                grant_id, operation, target, operational_context
+            )
+            if ok:
+                self._storage.update(grant_id, consumed=True, consumed_at=_now())
+            return ok, reason
+
+    def release(self, grant_id) -> None:
+        """Undo a :meth:`claim`. Only for a proposal governance refused."""
+        with self._lock:
+            self._storage.update(grant_id, consumed=False, consumed_at=None)
+
     def consume(self, grant_id) -> bool:
-        g = self._storage.get_by_id(grant_id)
-        if g is None or g.consumed:
-            return False
-        self._storage.update(grant_id, consumed=True, consumed_at=_now())
-        return True
+        with self._lock:
+            g = self._storage.get_by_id(grant_id)
+            if g is None or g.consumed:
+                return False
+            self._storage.update(grant_id, consumed=True, consumed_at=_now())
+            return True
 
     def get(self, grant_id):
         return self._storage.get_by_id(grant_id)

@@ -6,29 +6,22 @@ remote has commits the operation would discard
 (``git rev-list --left-right --count``). Each check is present only when
 determinable (a real git repo, a real upstream) -- never guessed, never a
 filler claim when nothing can be checked.
+
+``cwd`` comes from the governed agent, so every git call goes through
+``safe_git``, which never runs programs the repository's own config names.
 """
 import re
-import subprocess
 
+from app.coding_agent import safe_git
 from app.coding_agent.models import EvidenceItem
 
 _UPSTREAM_COUNTS_RE = re.compile(r"^\s*(\d+)\s+(\d+)\s*$")
 
 
-def _run(args: list[str], cwd: str) -> str | None:
-    try:
-        result = subprocess.run(
-            args, cwd=cwd, capture_output=True, text=True, timeout=5,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if result.returncode != 0:
-        return None
-    return result.stdout
-
-
 def _uncommitted_changes(cwd: str) -> EvidenceItem | None:
-    out = _run(["git", "status", "--porcelain"], cwd)
+    with safe_git.snapshot(cwd) as run:
+        # Submodules carry their own config; status would run git inside them.
+        out = run(["status", "--porcelain", "--ignore-submodules=all"]) if run else None
     if out is None:
         return None
     if out.strip():
@@ -45,18 +38,18 @@ def _uncommitted_changes(cwd: str) -> EvidenceItem | None:
 
 
 def _force_push_would_discard(cwd: str) -> EvidenceItem | None:
-    upstream = _run(
-        ["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
-        cwd,
+    upstream = safe_git.lookup(
+        ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], cwd
     )
-    if upstream is None:
+    upstream_commit = safe_git.lookup(["rev-parse", "--verify", "--quiet", "@{u}"], cwd)
+    if not upstream or not upstream_commit:
         return None
-    upstream = upstream.strip()
 
-    out = _run(
-        ["git", "rev-list", "--left-right", "--count", f"HEAD...{upstream}"],
-        cwd,
-    )
+    with safe_git.snapshot(cwd) as run:
+        out = (
+            run(["rev-list", "--left-right", "--count", f"HEAD...{upstream_commit}"])
+            if run else None
+        )
     if out is None:
         return None
     m = _UPSTREAM_COUNTS_RE.match(out)

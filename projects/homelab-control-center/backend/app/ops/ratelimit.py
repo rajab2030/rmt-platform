@@ -19,7 +19,7 @@ import time
 from fastapi import Depends, HTTPException, Request
 
 from app.ops import ops_config
-from app.ops.auth import require_operator
+from app.ops.auth import require_operator, require_proposer
 
 _WINDOW_SECONDS = 60
 _lock = threading.Lock()
@@ -69,6 +69,14 @@ def rate_limit_execute(request: Request, _op=Depends(require_operator)) -> None:
 
 def rate_limit_agent(request: Request, _op=Depends(require_operator)) -> None:
     """FastAPI dependency for the agent state-changing routes."""
+    if not ops_config.ratelimit_enabled():
+        return
+    _check((_principal(request), "agent"), ops_config.ratelimit_agent_per_min())
+
+
+def rate_limit_proposer(request: Request, _who=Depends(require_proposer)) -> None:
+    """Same bucket as :func:`rate_limit_agent`, for the routes that also accept
+    a propose-only agent token."""
     if not ops_config.ratelimit_enabled():
         return
     _check((_principal(request), "agent"), ops_config.ratelimit_agent_per_min())

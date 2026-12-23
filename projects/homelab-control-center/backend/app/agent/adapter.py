@@ -3,13 +3,15 @@ the frozen Core's single governed boundary.
 
 Flow:
   1. disabled gate (``AGENT_ENABLED``)
-  2. authority check (capability != authority; grant scoped + live)
+  2. authority claim (capability != authority; grant scoped + live), consumed
+     atomically before the boundary so one grant admits one proposal
   3. T13 dependency-cascade escalation (may force ``requires_approval=True``)
   4. translate ``AgentProposal`` -> ``ActionRequest``
   5. ``execute_governed_action(...)`` -- the Core boundary, unchanged
   6. on ``executed``: above-Core Docker verification + Learn record
      on ``manual_approval_required``: Learn record; **never** auto-continued
-  7. consume the grant iff the proposal was accepted (executed / held)
+  7. release the grant iff governance refused the proposal; an unknown
+     outcome (exception) keeps it consumed
 
 No new mutation path. No ``app/core/**`` change. The agent never calls an
 adapter directly, never mints authorization, never continues a hold.
@@ -25,16 +27,23 @@ from app.ops.verification import verify_executed_action
 from app.ops.execution_evidence import record_failed_execution_evidence
 from app.ops.logging_config import log_event
 from app.ops.notifications import notify_held
-from app.ops.separation import record_hold_provenance
+from app.ops.separation import AGENT_DECISION_PREFIX, record_hold_provenance
 
 from app.agent import loop_config
 from app.agent.authority import authority_store
-from app.agent.contract import AgentProposal, AgentOutcome
+from app.agent.contract import (
+    AGENT_OPERATIONAL_CONTEXTS,
+    AgentOutcome,
+    AgentProposal,
+)
 from app.agent.dependency_guard import escalate_for_dependency_cascade
 
 logger = logging.getLogger("rmt.agent")
 
-_ACCEPTED = {"executed", "manual_approval_required"}
+# Governance refused: nothing was executed or held, so the grant is handed back.
+_REFUSED = {
+    "assessment_failed", "policy_denied", "rejected", "authorization_not_created",
+}
 
 
 def _resolve_adapter_name(operational_context: str) -> str:
@@ -42,12 +51,13 @@ def _resolve_adapter_name(operational_context: str) -> str:
     domain instead of always routing through homelab/Docker.
 
     ``operational_context`` (``AgentIdentity``, MCR sect 5) is the domain the
-    proposal belongs to. The default ``"homelab"`` preserves the original
-    Docker/simulation resolution byte-for-byte. Any other context is looked up
-    directly as an adapter name in the shared registry, falling back to
-    ``"simulation"`` when nothing is registered for it -- the same graceful
-    degradation ``resolve_adapter_name`` itself uses for Docker.
+    proposal belongs to -- one of ``AGENT_OPERATIONAL_CONTEXTS``, never an
+    adapter name: naming ``docker`` here would override the configured runtime
+    engine. ``"homelab"`` resolves from configuration; ``"git"`` falls back to
+    ``"simulation"`` when that adapter is not registered.
     """
+    if operational_context not in AGENT_OPERATIONAL_CONTEXTS:
+        raise ValueError(f"unknown operational_context {operational_context!r}")
     if operational_context == "homelab":
         return resolve_adapter_name()
     from app.core.intelligence.execution.adapters.registry import (
@@ -108,12 +118,14 @@ def resolve_proposal(proposal: AgentProposal) -> Resolution:
     operation = proposal.intent.mechanism.value
     target = proposal.intent.target
 
-    auth_ok, auth_reason = authority_store.check(proposal.grant_id, operation, target)
+    auth_ok, auth_reason = authority_store.check(
+        proposal.grant_id, operation, target, proposal.identity.operational_context
+    )
     escalate, esc_reason = escalate_for_dependency_cascade(target, operation)
     requires_approval = escalate or _default_requires_approval()
 
     action = ActionRequest(
-        decision_id=f"agent-{proposal.identity.agent_id}-{uuid.uuid4().hex[:8]}",
+        decision_id=f"{AGENT_DECISION_PREFIX}{proposal.identity.agent_id}-{uuid.uuid4().hex[:8]}",
         component=target,
         action_type=proposal.intent.mechanism,
         reason=proposal.intent.reason or proposal.intent.goal,
@@ -136,7 +148,10 @@ def _rationale(proposal: AgentProposal) -> dict:
     }
 
 
-def propose_and_govern(proposal: AgentProposal) -> AgentOutcome:
+def propose_and_govern(
+    proposal: AgentProposal, proposed_by: str | None = None
+) -> AgentOutcome:
+    """``proposed_by`` is the authenticated caller (never request body text)."""
     if not loop_config.AGENT_ENABLED:
         return AgentOutcome(
             proposal=proposal,
@@ -144,13 +159,25 @@ def propose_and_govern(proposal: AgentProposal) -> AgentOutcome:
             detail="agent surface disabled (RMT_AGENT_ENABLED)",
         )
 
+    context = proposal.identity.operational_context
+    if context not in AGENT_OPERATIONAL_CONTEXTS:
+        return AgentOutcome(
+            proposal=proposal,
+            decision="invalid",
+            detail=f"unknown operational_context '{context}'",
+        )
+
     resolution = resolve_proposal(proposal)
     operation, target = resolution.operation, resolution.target
+    adapter_name = _resolve_adapter_name(context)
 
-    if not resolution.auth_ok:
+    claimed, auth_reason = authority_store.claim(
+        proposal.grant_id, operation, target, context
+    )
+    if not claimed:
         return _log_outcome(
             AgentOutcome(
-                proposal=proposal, decision="no_authority", detail=resolution.auth_reason
+                proposal=proposal, decision="no_authority", detail=auth_reason
             ),
             operation=operation,
             target=target,
@@ -158,8 +185,6 @@ def propose_and_govern(proposal: AgentProposal) -> AgentOutcome:
 
     escalate, esc_reason = resolution.escalate, resolution.esc_reason
     action = resolution.action
-
-    adapter_name = _resolve_adapter_name(proposal.identity.operational_context)
 
     try:
         result = execute_governed_action(
@@ -186,8 +211,8 @@ def propose_and_govern(proposal: AgentProposal) -> AgentOutcome:
         detail=esc_reason or result.get("reason", "") or "",
     )
 
-    if status in _ACCEPTED:
-        authority_store.consume(proposal.grant_id)
+    if status in _REFUSED:
+        authority_store.release(proposal.grant_id)
 
     if status == "manual_approval_required":
         outcome.decision = "escalated_hold" if escalate else "hold"
@@ -200,6 +225,7 @@ def propose_and_govern(proposal: AgentProposal) -> AgentOutcome:
             grant_id=proposal.grant_id,
             granted_by=_grant.granted_by if _grant else None,
             agent_id=proposal.identity.agent_id,
+            proposed_by=proposed_by,
         )
         record_learning(
             target, result, confidence=proposal.intent.confidence,
@@ -211,7 +237,10 @@ def propose_and_govern(proposal: AgentProposal) -> AgentOutcome:
             kind="agent_proposal",
             component=target,
             approval_id=result.get("approval_id"),
-            detail=esc_reason or result.get("reason", "") or "",
+            detail=(
+                f"{operation} via adapter '{adapter_name}': "
+                f"{esc_reason or result.get('reason', '') or ''}"
+            ),
             source="agent_adapter",
         )
         return _log_outcome(outcome, operation=operation, target=target)

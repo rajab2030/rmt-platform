@@ -8,10 +8,10 @@ a one-line, reviewable diff, same spirit as ``REMEDIATION_POLICY``.
 import posixpath
 import re
 import shlex
-import subprocess
 from dataclasses import dataclass
 from typing import Callable
 
+from app.coding_agent import safe_git
 from app.coding_agent.inert_text import mask_inert_text
 
 DEFAULT_BRANCHES = frozenset({"master", "main"})
@@ -35,16 +35,7 @@ class RiskRule:
 
 
 def _current_branch(cwd: str) -> str | None:
-    try:
-        proc = subprocess.run(
-            ["git", "symbolic-ref", "--quiet", "--short", "HEAD"],
-            cwd=cwd, capture_output=True, text=True, timeout=5,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if proc.returncode != 0:
-        return None
-    return proc.stdout.strip() or None
+    return safe_git.lookup(["symbolic-ref", "--quiet", "--short", "HEAD"], cwd) or None
 
 
 def _push_targets_default_branch(command: str, cwd: str | None) -> bool:

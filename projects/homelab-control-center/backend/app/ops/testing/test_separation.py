@@ -35,6 +35,12 @@ def _record(approval_id="appr-1", granted_by="alice", agent_id="reference-agent"
     )
 
 
+def _age(approval_id):
+    for r in sep._storage.get_all():
+        if r.approval_id == approval_id:
+            r.recorded_at = time.time() - PROVENANCE_MAX_AGE_SECONDS - 1
+
+
 # --- record / retrieve ----------------------------------------------------
 
 
@@ -55,18 +61,15 @@ def test_record_ignores_empty_approval_id():
 def test_expired_provenance_is_dropped(monkeypatch):
     _record()
     # fast-forward past the max age
-    prov = sep._provenance["appr-1"]
-    prov.recorded_at = time.time() - PROVENANCE_MAX_AGE_SECONDS - 1
+    _age("appr-1")
     assert get_hold_provenance("appr-1") is None
-    assert "appr-1" not in sep._provenance  # pruned on read
 
 
 def test_record_prunes_stale_entries():
     _record("old")
-    sep._provenance["old"].recorded_at = time.time() - PROVENANCE_MAX_AGE_SECONDS - 1
+    _age("old")
     _record("new")
-    assert "old" not in sep._provenance
-    assert "new" in sep._provenance
+    assert [r.approval_id for r in sep._storage.get_all()] == ["new"]
 
 
 # --- check_separation ---------------------------------------------------

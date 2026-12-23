@@ -88,7 +88,7 @@ local-dev escape hatch the backend itself documents.)
 | Env var | Default | Meaning |
 |---|---|---|
 | `RMT_URL` | `http://127.0.0.1:8000` | Base URL of the RMT instance |
-| `RMT_TOKEN` | *(required)* | Operator bearer token |
+| `RMT_TOKEN` | *(required)* | Operator bearer token. This walkthrough plays both operator and agent, so it needs one; a real agent should get a propose-only `RMT_AGENT_TOKENS` token |
 | `RMT_SHOWCASE_AGENT_ID` | `showcase-bot` | The `agent_id` this script proposes as |
 | `RMT_SHOWCASE_TAG` | `showcase-<epoch>` | Tag name to create/remove — timestamped by default so re-runs never collide |
 

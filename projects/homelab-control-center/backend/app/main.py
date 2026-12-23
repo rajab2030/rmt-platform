@@ -160,6 +160,13 @@ async def lifespan(app: FastAPI):
             "RMT_AUTH_ENABLED=false."
         )
 
+    # An agent credential must never double as an operator credential.
+    if ops_config.auth_enabled() and ops_config.agent_operator_overlap():
+        raise RuntimeError(
+            "RMT_AGENT_TOKENS shares a name or token with RMT_OPERATOR_TOKENS "
+            f"({sorted(ops_config.agent_operator_overlap())}) -- refusing to start."
+        )
+
     register_default_adapters()
 
     # RMT-CAP-06 (C2/D-1): above-Core registration of the git-tag domain
@@ -256,9 +263,10 @@ app.include_router(intelligence_router)
 
 app.include_router(engineering_router)
 
-# S1: the agent surface (grant / act / act.llm and its read-only status) is
-# entirely behind operator authentication.
-app.include_router(agent_router, dependencies=[Depends(require_operator)])
+# S1: the agent surface is entirely authenticated, per route: the propose
+# routes also accept a propose-only RMT_AGENT_TOKENS token; granting authority
+# and the read-only status stay operator-only.
+app.include_router(agent_router)
 
 # RMT-CAP-10: coding-agent command governance. Auth is per route, not at the
 # router: the hook's two calls (propose, single-hold poll) also accept an

@@ -41,9 +41,9 @@ of this model.
 | A1 | **The single governed mutation path** (`execute_governed_action → execution_engine.execute → adapter`) | Every real state change must go through it and nowhere else |
 | A2 | **The evidence stores** — authorization / hold / approval-record / audit / trace / verification (`data/governance_evidence.db`), correlated by stable ID | Integrity + non-repudiation: "who authorized this, and was it verified?" |
 | A3 | **The approval decision** for the risky subset | That a real, authenticated operator (not a spoofed body field) approved |
-| A4 | **Agent authority grants** — single-use, time-limited, operation+target-scoped | An autonomous agent must not act unsupervised; capability ≠ authority |
+| A4 | **Agent authority grants** — single-use, time-limited, operation+target+domain-scoped | An autonomous agent must not act unsupervised; capability ≠ authority |
 | A5 | **The controlled targets** — today the homelab Docker containers | The thing a bypass or a bad decision actually damages |
-| A6 | **Operator credentials** — bearer tokens in `RMT_OPERATOR_TOKENS` | Possession = the ability to propose / approve |
+| A6 | **Operator credentials** — bearer tokens in `RMT_OPERATOR_TOKENS` | Possession = the ability to propose / approve. Agents get a propose-only `RMT_AGENT_TOKENS` token instead |
 | A7 | **The host** — single Ubuntu 22.04 VM with Docker-socket access | Compromise here is game over; hardened, not eliminated |
 
 ---
@@ -58,7 +58,8 @@ of this model.
 - `systemd` unit + `hardening.conf` drop-in — `systemd-analyze security`
   **4.1 OK** (was 9.2 UNSAFE) (D3).
 - Auth: bearer / `X-API-Key` vs `RMT_OPERATOR_TOKENS` on **every** mutating
-  route and the whole `/agent/*` router; the app **refuses to start** if auth is
+  route and the whole `/agent/*` router (`/agent/act*` also accept a propose-only
+  `RMT_AGENT_TOKENS` token); the app **refuses to start** if auth is
   enabled but unconfigured (S1).
 - Evidence: `data/governance_evidence.db` + `data/observability.db` under
   `/home`; atomic writes (E1); backup/restore tooling (E5).
@@ -105,7 +106,10 @@ Explicitly **out of scope** of the adversary model:
 | Cross-origin | a browser calling the API | S5 — `RMT_CORS_ORIGINS` allowlist; methods scoped to `GET, POST` |
 | Expensive routes | flooding `/execute`, `/agent/act*` | S7 — fixed-window rate limit; 429 + `Retry-After` |
 | Operator identity | body-spoofed `approved_by` / `granted_by` | S2-lite — identity taken from the token; body value ignored |
-| Separation of duties | approver is the grantor or the proposer | S3 — `check_separation` → 403 (config-gated `RMT_AUTH_SEPARATION`) |
+| Separation of duties | approver is the grantor or the proposer | S3 — `check_separation` → 403 (config-gated `RMT_AUTH_SEPARATION`); keyed on the authenticated proposer and durable across restarts |
+| Agent holds operator powers | one shared token grants, proposes and approves | propose-only agent tokens; startup refuses a name or token shared with an operator |
+| Grant replay | concurrent proposals reuse one grant | atomic claim before the governed boundary (single process) |
+| Untrusted repository | `cwd` sent to `/coding-agent/propose` names a repo whose git config runs programs | `safe_git` — content is read through a throwaway git dir without the repo's config or hooks; no RMT credentials in the child environment |
 | Governance bypass | a second mutation path / a direct adapter call | Core anti-bypass (`RMT_CONTEXT.md` §7): one boundary; authorization bound at a single site; adapters are executors only |
 | Verification spoof | adapter reports success ⇒ `verified_success` | Core — trusted internal observer, never caller-controlled; adapter success alone cannot manufacture `verified_success` |
 | Agent acting unsupervised | LLM proposes a dangerous action | agent only *proposes*; every proposal runs policy/risk/approval; grants single-use / time-limited / scoped; `AGENT_DEFAULT_REQUIRES_APPROVAL` not lowered |

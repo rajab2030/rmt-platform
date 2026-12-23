@@ -53,7 +53,8 @@ with **no observable outcome** — the Verify stage would have nothing to check
 - **Asserts:** an action whose risk requires approval is **held** — nothing
   executes — until an **authenticated** operator approves it (identity from the
   token, not the body — S2-lite). With `RMT_AUTH_SEPARATION` on, the approver
-  **cannot** be the agent's grantor or the proposer (403 — S3).
+  **cannot** be the agent's grantor or the authenticated proposer (403 — S3),
+  including after a restart.
 - **Does not assert:**
   - that a hold survives past `APPROVAL_HOLD_TTL_SECONDS` (300 s) — an
     un-approved hold **expires** (roadmap **B2** adds a durable approval
@@ -71,8 +72,8 @@ with **no observable outcome** — the Verify stage would have nothing to check
 - **Asserts:** the execution authorization is created at **exactly one site**
   inside the governed chain, bound to the approved action; **no direct execution
   without a valid bound authorization**. For agents, the authority grant is
-  **single-use, time-limited, and scoped to operation + target** (capability ≠
-  authority).
+  **single-use (also under concurrent proposals), time-limited, and scoped to
+  operation + target + domain** (capability ≠ authority).
 - **Does not assert:** anything about a caller-supplied authorization — it is
   **never** caller-controlled.
 - **Evidence:** the `ExecutionAuthorization` record (Core-owned, append-only);
