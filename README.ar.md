@@ -57,7 +57,7 @@ docker compose run --rm showcase
 *مقتطفات من تشغيل محلي مسجّل؛ الموافقات في هذا التسجيل مؤتمتة.*
 [النص الكامل والإعداد](docs/assets/agent-governance-demo.md) (بالإنجليزية).
 
-بدون Docker؟ استخدم [الدليل خطوة بخطوة](GETTING_STARTED.md) (Python 3.12، بالإنجليزية).
+بدون Docker؟ استخدم [الدليل خطوة بخطوة بالعربية](GETTING_STARTED.ar.md) (Python 3.12). [النسخة الإنجليزية](GETTING_STARTED.md).
 واجهت مشكلة؟ راجع [حلول المشاكل في دليل التشغيل السريع](quickstart/README.md#troubleshooting) (بالإنجليزية).
 
 ## استخدمها مع Claude Code
