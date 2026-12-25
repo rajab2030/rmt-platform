@@ -277,7 +277,8 @@ def test_governed_boundary_exception_is_contained(enabled, captured_governed):
     out = propose_and_govern(_proposal(grant_id=g.grant_id))
     assert out.decision == "error"
     assert "boundary blew up" in out.detail
-    assert authority_store.get(g.grant_id).consumed is False
+    # Outcome unknown: the adapter may have run, so the grant is not reusable.
+    assert authority_store.get(g.grant_id).consumed is True
 
 
 # 13 ----------------------------------------------------------------------

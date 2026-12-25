@@ -135,3 +135,20 @@ No running container image vulnerability scan, comprehensive shell confinement,
 host hardening reassessment, or public-network penetration test was performed.
 The existing accepted coding-hook fail-open behavior, trusted-operator model,
 and frozen-Core residual risks remain explicit limits.
+
+---
+
+# Agent gateway remediation — 2026-12-23
+
+**Scope:** the four high-priority findings of a repository review at `c5b63be`.
+Above-Core only. **No `app/core/**` changes.** Not deployed.
+
+| Finding | Repository change | Remaining condition |
+| --- | --- | --- |
+| Agents authenticate with an operator token, so one token can grant, propose and approve; the separation check trusted a free-text `agent_id` and was lost on restart | Propose-only `RMT_AGENT_TOKENS`; separation keyed on the authenticated proposer, stored durably, and denying agent holds with no record | Deployments must issue agent tokens and set `RMT_AUTH_SEPARATION=true` (needs two operators). Both stay opt-in so existing single-operator setups keep working. |
+| Concurrent proposals could all use one single-use grant | Check and consume are one locked step before the governed boundary; handed back only on a governance refusal | One backend process only, as above. |
+| A grant did not say which domain it was for, and callers could name any registered adapter | Grants carry `operational_context`; only `homelab` and `git` are accepted; `/ops/holds`, the console and the notification show the adapter | Callers proposing in the `git` domain must now also send `operational_context: "git"` when granting. |
+| `/coding-agent/propose` ran git in a caller-chosen repository, whose config could run a program as the backend user | `app/coding_agent/safe_git.py` reads content through a throwaway git directory without the repository's config or hooks, and without RMT credentials in the environment | Submodule changes are no longer reported as uncommitted changes. If a repository cannot be read this way, no evidence is given. |
+
+Regression tests: `app/agent/testing/test_gateway_hardening.py`,
+`app/coding_agent/testing/test_safe_git.py`.

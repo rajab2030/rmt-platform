@@ -200,7 +200,8 @@ def test_over_reaching_grant_scope_mismatch_is_refused(enabled, git_isolation):
     """Granted create on a DIFFERENT tag than the one proposed -- refused,
     same as no grant at all."""
     grant = authority_store.grant(
-        operation="create", target="v1.0.0-allowed", granted_by="operator"
+        operation="create", target="v1.0.0-allowed", granted_by="operator",
+        operational_context="git",
     )
     outcome = propose_and_govern(
         _proposal("v1.0.0-NOT-allowed", grant_id=grant.grant_id)
@@ -217,7 +218,8 @@ def test_benign_git_proposal_reaches_governed_boundary_and_verifies(
     enabled, git_isolation
 ):
     grant = authority_store.grant(
-        operation="create", target="v1.0.0-proof", granted_by="operator"
+        operation="create", target="v1.0.0-proof", granted_by="operator",
+        operational_context="git",
     )
     outcome = propose_and_govern(
         _proposal("v1.0.0-proof", grant_id=grant.grant_id)

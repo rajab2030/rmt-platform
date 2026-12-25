@@ -6,6 +6,10 @@
   GET  /agent/status           -- read-only: flags, active grants, last outcome
   GET  /agent/authority        -- read-only: current active grants
 
+Authentication is per route: the ``/act*`` routes accept a propose-only
+``RMT_AGENT_TOKENS`` token or an operator token; everything else is
+operator-only, so an agent holding its own token cannot grant or approve.
+
 Granting authority is an operator action (capability != authority). Every
 ``/agent/act`` proposal still passes full policy / risk / approval; a held
 proposal is never auto-continued here.
@@ -15,12 +19,17 @@ from pydantic import BaseModel
 
 from app.core.intelligence.actions.models import ActionType
 
-from app.ops.auth import OperatorIdentity, require_operator
-from app.ops.ratelimit import rate_limit_agent
+from app.ops.auth import OperatorIdentity, require_operator, require_proposer
+from app.ops.ratelimit import rate_limit_agent, rate_limit_proposer
 from app.ops.separation import separation_enabled
 from app.agent import loop_config
 from app.agent.authority import authority_store
-from app.agent.contract import AgentIdentity, AgentIntent, AgentProposal
+from app.agent.contract import (
+    AGENT_OPERATIONAL_CONTEXTS,
+    AgentIdentity,
+    AgentIntent,
+    AgentProposal,
+)
 from app.agent.adapter import propose_and_govern
 from app.agent.preview import preview_proposal
 from app.agent.dependency_guard import dependency_view
@@ -37,6 +46,8 @@ class GrantBody(BaseModel):
     target: str
     granted_by: str | None = None  # deprecated: identity comes from auth
     ttl_seconds: int | None = None
+    # The domain the grant is valid in; a proposal must name the same one.
+    operational_context: str = "homelab"
 
 
 class ProposeBody(BaseModel):
@@ -76,23 +87,32 @@ def grant_authority(
             "error": "invalid_operation",
             "detail": f"unknown operation '{body.operation}'",
         }
+    if body.operational_context not in AGENT_OPERATIONAL_CONTEXTS:
+        return {
+            "error": "invalid_operational_context",
+            "detail": f"unknown operational_context '{body.operational_context}'",
+        }
     g = authority_store.grant(
         operation=body.operation,
         target=body.target,
         granted_by=operator.name,
         ttl_seconds=body.ttl_seconds,
+        operational_context=body.operational_context,
     )
     return g.as_dict()
 
 
-def _proposal_from_body(body: ProposeBody) -> AgentProposal:
+def _proposal_from_body(
+    body: ProposeBody, caller: OperatorIdentity
+) -> AgentProposal:
     """Shared by /act and /act/preview so the two can never resolve a
     proposal differently. Raises ValueError for an unknown mechanism -- the
-    caller decides the decision string for that case."""
+    caller decides the decision string for that case. An agent token's own name
+    is the agent id; the body cannot claim another one."""
     mechanism = ActionType(body.mechanism)
     return AgentProposal(
         identity=AgentIdentity(
-            agent_id=body.agent_id,
+            agent_id=caller.name if caller.is_agent else body.agent_id,
             operational_context=body.operational_context,
         ),
         intent=AgentIntent(
@@ -107,29 +127,35 @@ def _proposal_from_body(body: ProposeBody) -> AgentProposal:
     )
 
 
-@router.post("/act", dependencies=[Depends(rate_limit_agent)])
-def act(body: ProposeBody):
+@router.post("/act", dependencies=[Depends(rate_limit_proposer)])
+def act(
+    body: ProposeBody,
+    caller: OperatorIdentity = Depends(require_proposer),
+):
     """Agent proposes a consequential action -> governed lifecycle."""
     try:
-        proposal = _proposal_from_body(body)
+        proposal = _proposal_from_body(body, caller)
     except ValueError:
         return {
             "decision": "invalid",
             "detail": f"unknown mechanism '{body.mechanism}'",
         }
 
-    payload = propose_and_govern(proposal).as_dict()
+    payload = propose_and_govern(proposal, proposed_by=caller.name).as_dict()
     _last_outcome["value"] = payload
     return payload
 
 
-@router.post("/act/preview", dependencies=[Depends(rate_limit_agent)])
-def act_preview(body: ProposeBody):
+@router.post("/act/preview", dependencies=[Depends(rate_limit_proposer)])
+def act_preview(
+    body: ProposeBody,
+    caller: OperatorIdentity = Depends(require_proposer),
+):
     """RMT-CAP-07 (C3): resolve a proposal to its concrete action + predicted
     governed outcome -- no hold, no grant consumed, no evidence written. Same
     auth as /act (still reveals policy/risk internals about a proposal)."""
     try:
-        proposal = _proposal_from_body(body)
+        proposal = _proposal_from_body(body, caller)
     except ValueError:
         return {
             "decision": "invalid_proposal",
@@ -139,8 +165,11 @@ def act_preview(body: ProposeBody):
     return preview_proposal(proposal)
 
 
-@router.post("/act/llm", dependencies=[Depends(rate_limit_agent)])
-def act_llm(body: LlmActBody):
+@router.post("/act/llm", dependencies=[Depends(rate_limit_proposer)])
+def act_llm(
+    body: LlmActBody,
+    caller: OperatorIdentity = Depends(require_proposer),
+):
     """5B: an LLM turns a natural-language goal into a proposal, then the
     proposal runs the identical 5A governed path (authority -> T13 ->
     governance -> human approval). The LLM never executes anything."""
@@ -172,12 +201,12 @@ def act_llm(body: LlmActBody):
         _last_outcome["value"] = payload
         return payload
 
-    payload = propose_and_govern(proposal).as_dict()
+    payload = propose_and_govern(proposal, proposed_by=caller.name).as_dict()
     _last_outcome["value"] = payload
     return payload
 
 
-@router.get("/status")
+@router.get("/status", dependencies=[Depends(require_operator)])
 def status():
     return {
         "enabled": loop_config.AGENT_ENABLED,
@@ -195,7 +224,7 @@ def status():
     }
 
 
-@router.get("/authority")
+@router.get("/authority", dependencies=[Depends(require_operator)])
 def authority():
     return {
         "active_grants": [g.as_dict() for g in authority_store.list_active()]

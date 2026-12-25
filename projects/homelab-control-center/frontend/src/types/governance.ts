@@ -4,9 +4,11 @@ export interface HeldItem {
   approval_id: string;
   component?: string | null;
   action_type?: string | null;
+  adapter_name?: string | null;
   kind?: string;
   granted_by?: string | null;
   agent_id?: string | null;
+  proposed_by?: string | null;
   created_at?: string | null;
   expires_at?: string | null;
   age_seconds?: number | null;

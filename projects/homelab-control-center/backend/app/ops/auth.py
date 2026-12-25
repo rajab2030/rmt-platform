@@ -25,6 +25,7 @@ class OperatorIdentity:
     """The authenticated caller. ``local-dev`` when auth is disabled."""
 
     name: str
+    is_agent: bool = False
 
 
 def auth_misconfigured() -> bool:
@@ -112,3 +113,24 @@ def require_operator(
     except Exception:  # pragma: no cover -- state is always present in practice
         pass
     return identity
+
+
+def require_proposer(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_api_key: str | None = Header(default=None),
+) -> OperatorIdentity:
+    """FastAPI dependency for the agent *propose* routes only: an
+    ``RMT_AGENT_TOKENS`` agent token, or an operator token. Every other route
+    keeps :func:`require_operator`, which never accepts an agent token."""
+    try:
+        enabled = ops_config.auth_enabled()
+    except RuntimeError:
+        enabled = False  # require_operator below answers the misconfig (503)
+    if enabled:
+        presented = _extract(authorization, x_api_key)
+        name = _match(presented, ops_config.agent_tokens()) if presented else None
+        if name is not None:
+            request.state.principal = name
+            return OperatorIdentity(name=name, is_agent=True)
+    return require_operator(request, authorization, x_api_key)

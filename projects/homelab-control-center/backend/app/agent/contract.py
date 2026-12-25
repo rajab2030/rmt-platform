@@ -12,6 +12,11 @@ from app.core.intelligence.actions.models import ActionType
 from app.core.intelligence.verification.models import ExpectedOutcome
 
 
+# Domains an agent may target. The caller names one of these, never an adapter:
+# the execution adapter is resolved from server configuration.
+AGENT_OPERATIONAL_CONTEXTS = frozenset({"homelab", "git"})
+
+
 @dataclass(frozen=True)
 class AgentIdentity:
     """MCR sect 5 -- who is acting, and in which context."""

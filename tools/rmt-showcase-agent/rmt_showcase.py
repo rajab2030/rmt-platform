@@ -147,7 +147,7 @@ def main() -> None:
     _step(1, "The agent asks for permission for one action")
     grant = _call(
         "POST", "/agent/authority/grant",
-        {"operation": "create", "target": TAG_NAME},
+        {"operation": "create", "target": TAG_NAME, "operational_context": "git"},
     )
     _show("grant_id", grant["grant_id"])
     _show("scope", f'{grant["operation"]} on {grant["target"]}')
@@ -203,7 +203,7 @@ def main() -> None:
     _step(5, "A properly permitted delete waits for a person")
     remove_grant = _call(
         "POST", "/agent/authority/grant",
-        {"operation": "remove", "target": TAG_NAME},
+        {"operation": "remove", "target": TAG_NAME, "operational_context": "git"},
     )
     _show("grant_id", remove_grant["grant_id"])
     remove_body = _proposal(

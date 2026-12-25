@@ -86,6 +86,8 @@ def open_holds_view() -> list[dict]:
                     "action_type": getattr(
                         getattr(action, "action_type", None), "value", None
                     ),
+                    # What approving this hold will actually run on.
+                    "adapter_name": getattr(hold, "adapter_name", None),
                     "created_at": _iso(created),
                     "expires_at": _iso(expires),
                     "age_seconds": (
@@ -100,6 +102,7 @@ def open_holds_view() -> list[dict]:
                     "kind": "agent_proposal" if prov else "held_action",
                     "granted_by": getattr(prov, "granted_by", None),
                     "agent_id": getattr(prov, "agent_id", None),
+                    "proposed_by": getattr(prov, "proposed_by", None),
                 }
             )
         except Exception as exc:  # one bad hold must not sink the view

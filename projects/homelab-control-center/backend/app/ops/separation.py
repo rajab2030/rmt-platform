@@ -14,7 +14,7 @@ proposing agent id.
 ``propose_and_govern`` records the provenance above-Core the moment it gets a
 ``manual_approval_required``::
 
-    approval_id -> (grant_id, granted_by, agent_id, recorded_at)
+    approval_id -> (grant_id, granted_by, agent_id, proposed_by, recorded_at)
 
 and the two continuation routes call ``check_separation(approval_id, operator)``
 before continuing.
@@ -23,19 +23,25 @@ before continuing.
 with no provenance record -- e.g. the operator ``POST /execute`` -> hold flow --
 is *not* an S3 concern and passes through.
 
-**Lifetime.** In-memory, like ``authority_store``. A held agent proposal that
-outlives a process restart cannot be continued anyway: its grant (also
-in-memory) is gone and the Core hold TTL is short. Entries older than
+**Who proposed.** ``proposed_by`` is the *authenticated* caller of the propose
+route. ``agent_id`` may be free text, so it alone proves nothing.
+
+**Lifetime.** Durable, in the shared evidence database: Core holds survive a
+restart, so their provenance must too. Entries older than
 ``PROVENANCE_MAX_AGE_SECONDS`` are ignored and pruned opportunistically.
 
 **Fail direction.** Recording provenance is fail-*open* (a bookkeeping failure
-must not break a propose). The *check* is fail-*closed*: if it cannot decide it
-denies the continuation, and ``RMT_AUTH_SEPARATION=false`` is the escape hatch.
+must not break a propose). The *check* is fail-*closed*: if it cannot decide --
+including an agent-raised hold whose provenance is missing -- it denies the
+continuation, and ``RMT_AUTH_SEPARATION=false`` is the escape hatch.
 """
 import logging
+import threading
 import time
-from dataclasses import dataclass
 
+from pydantic import BaseModel
+
+from app.core.intelligence.durable_store import EVIDENCE_DB_PATH, DurableStore
 from app.ops import ops_config
 
 logger = logging.getLogger("rmt.ops.separation")
@@ -45,31 +51,47 @@ logger = logging.getLogger("rmt.ops.separation")
 PROVENANCE_MAX_AGE_SECONDS = 3600
 
 
-@dataclass
-class HoldProvenance:
+# Prefix ``app.agent.adapter`` gives every agent-originated ``decision_id``.
+AGENT_DECISION_PREFIX = "agent-"
+
+
+class HoldProvenance(BaseModel):
     approval_id: str
-    grant_id: str | None
-    granted_by: str | None
-    agent_id: str | None
+    grant_id: str | None = None
+    granted_by: str | None = None
+    agent_id: str | None = None
+    proposed_by: str | None = None
     recorded_at: float
 
 
-_provenance: dict[str, HoldProvenance] = {}
+class HoldProvenanceStorage(DurableStore):
+    """New table in the shared evidence DB, same extension point as
+    ``app.agent.authority.AuthorityGrantStorage``."""
+
+    _table = "agent_hold_provenance"
+    _key_field = "approval_id"
+
+    def __init__(self, file_path=None):
+        super().__init__(file_path=file_path, model=HoldProvenance)
+
+    def prune(self, now: float) -> None:
+        fresh = [r for r in self._records if not _stale(r, now)]
+        if len(fresh) != len(self._records):
+            self._replace_records(fresh)
+
+
+_storage = HoldProvenanceStorage(file_path=EVIDENCE_DB_PATH)
+_lock = threading.Lock()  # prune-then-save must not drop a concurrent save
+
+
+def _stale(record: HoldProvenance, now: float) -> bool:
+    return now - record.recorded_at > PROVENANCE_MAX_AGE_SECONDS
 
 
 def reset() -> None:
-    """Test hook."""
-    _provenance.clear()
-
-
-def _prune(now: float) -> None:
-    stale = [
-        k
-        for k, v in _provenance.items()
-        if now - v.recorded_at > PROVENANCE_MAX_AGE_SECONDS
-    ]
-    for k in stale:
-        _provenance.pop(k, None)
+    """Test hook. Clears the bound storage, durable rows included."""
+    with _lock:
+        _storage._replace_records([])
 
 
 def record_hold_provenance(
@@ -78,25 +100,32 @@ def record_hold_provenance(
     grant_id: str | None,
     granted_by: str | None,
     agent_id: str | None,
+    proposed_by: str | None = None,
 ) -> None:
     """Record who is behind an agent-raised manual-approval hold. Fail-open."""
     try:
         if not approval_id:
             return
         now = time.time()
-        _prune(now)
-        _provenance[approval_id] = HoldProvenance(
-            approval_id=approval_id,
-            grant_id=grant_id,
-            granted_by=granted_by,
-            agent_id=agent_id,
-            recorded_at=now,
-        )
+        with _lock:
+            _storage.prune(now)
+            _storage.save(
+                HoldProvenance(
+                    approval_id=approval_id,
+                    grant_id=grant_id,
+                    granted_by=granted_by,
+                    agent_id=agent_id,
+                    proposed_by=proposed_by,
+                    recorded_at=now,
+                )
+            )
         logger.debug(
-            "S3: recorded hold provenance approval=%s granted_by=%s agent=%s",
+            "S3: recorded hold provenance approval=%s granted_by=%s agent=%s "
+            "proposed_by=%s",
             approval_id,
             granted_by,
             agent_id,
+            proposed_by,
         )
     except Exception as exc:  # fail-open -- bookkeeping only
         logger.warning("S3 provenance recording skipped (non-fatal): %r", exc)
@@ -105,13 +134,21 @@ def record_hold_provenance(
 def get_hold_provenance(approval_id: str | None) -> HoldProvenance | None:
     if not approval_id:
         return None
-    prov = _provenance.get(approval_id)
-    if prov is None:
-        return None
-    if time.time() - prov.recorded_at > PROVENANCE_MAX_AGE_SECONDS:
-        _provenance.pop(approval_id, None)
-        return None
-    return prov
+    now = time.time()
+    for record in reversed(_storage.get_all()):
+        if record.approval_id == approval_id:
+            return None if _stale(record, now) else record
+    return None
+
+
+def _is_agent_hold(approval_id: str | None) -> bool:
+    """Whether the Core hold itself says an agent proposal raised it."""
+    import app.core.intelligence.actions.approval_service as approval_service
+
+    hold = approval_service.approval_hold_storage.get_by_id(approval_id)
+    return hold is not None and hold.action.decision_id.startswith(
+        AGENT_DECISION_PREFIX
+    )
 
 
 def separation_enabled() -> bool:
@@ -127,7 +164,9 @@ def check_separation(approval_id: str | None, approver: str | None):
       * ``True,  "not_agent_originated"`` -- no provenance -> not an S3 concern
       * ``True,  "ok"``                   -- distinct identities
       * ``False, "approver_is_grantor"``  -- approver granted the authority
-      * ``False, "approver_is_proposer"`` -- approver == the proposing agent id
+      * ``False, "approver_is_proposer"`` -- approver is the authenticated
+        proposer, or equals the proposing agent id
+      * ``False, "provenance_missing"``   -- an agent-raised hold with no record
       * ``False, "separation_check_error"`` -- fail-closed on an internal error
     """
     try:
@@ -136,6 +175,13 @@ def check_separation(approval_id: str | None, approver: str | None):
 
         prov = get_hold_provenance(approval_id)
         if prov is None:
+            if _is_agent_hold(approval_id):
+                logger.warning(
+                    "S3: blocked continuation of agent hold %s -- its "
+                    "provenance record is missing",
+                    approval_id,
+                )
+                return False, "provenance_missing"
             return True, "not_agent_originated"
 
         if approver and prov.granted_by and approver == prov.granted_by:
@@ -148,10 +194,10 @@ def check_separation(approval_id: str | None, approver: str | None):
             )
             return False, "approver_is_grantor"
 
-        if approver and prov.agent_id and approver == prov.agent_id:
+        if approver and approver in (prov.proposed_by, prov.agent_id):
             logger.warning(
                 "S3: blocked continuation of agent hold %s -- approver %r is "
-                "the proposing agent",
+                "the proposer",
                 approval_id,
                 approver,
             )

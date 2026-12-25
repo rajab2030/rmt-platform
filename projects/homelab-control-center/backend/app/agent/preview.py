@@ -18,7 +18,7 @@ from app.core.intelligence.actions.approval_service import process_approval
 
 from app.agent import loop_config
 from app.agent.adapter import resolve_proposal, _resolve_adapter_name
-from app.agent.contract import AgentProposal
+from app.agent.contract import AGENT_OPERATIONAL_CONTEXTS, AgentProposal
 
 
 def preview_proposal(proposal: AgentProposal) -> dict:
@@ -28,14 +28,19 @@ def preview_proposal(proposal: AgentProposal) -> dict:
     if not proposal.intent.goal or not proposal.intent.target:
         return {"decision": "no_proposal", "detail": "empty goal or target -- nothing to preview"}
 
+    context = proposal.identity.operational_context
+    if context not in AGENT_OPERATIONAL_CONTEXTS:
+        return {
+            "decision": "invalid_proposal",
+            "detail": f"unknown operational_context '{context}'",
+        }
+
     resolution = resolve_proposal(proposal)
     action = resolution.action
 
+    adapter_name = _resolve_adapter_name(context)
     try:
-        assessment = resolve_assessment(
-            action,
-            _resolve_adapter_name(proposal.identity.operational_context),
-        )
+        assessment = resolve_assessment(action, adapter_name)
     except AssessmentError as exc:
         return {"decision": "assessment_failed", "detail": str(exc)}
     policy_result = assessment.policy_result
@@ -47,6 +52,7 @@ def preview_proposal(proposal: AgentProposal) -> dict:
         "action": {
             "component": action.component,
             "action_type": action.action_type.value,
+            "adapter_name": adapter_name,
             "reason": action.reason,
             "confidence": action.confidence,
             "requires_approval": action.requires_approval,

@@ -236,6 +236,7 @@ export default function GovernedConsole() {
                     <th>approval_id</th>
                     <th>component</th>
                     <th>action_type</th>
+                    <th>adapter</th>
                     <th>actionable</th>
                     <th>expired</th>
                     <th>record</th>
@@ -250,6 +251,7 @@ export default function GovernedConsole() {
                       <td><code>{h.approval_id}</code></td>
                       <td>{h.component ?? ""}</td>
                       <td>{h.action_type ?? ""}</td>
+                      <td>{h.adapter_name ?? ""}</td>
                       <td><span className={`pill ${h.actionable ? "pill-ok" : ""}`}>{h.actionable ? "yes" : "no"}</span></td>
                       <td><span className={`pill ${h.expired ? "pill-bad" : ""}`}>{h.expired ? "yes" : "no"}</span></td>
                       <td>{h.record_decision ?? ""}</td>

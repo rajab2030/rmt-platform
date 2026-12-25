@@ -23,6 +23,12 @@ production-safe setting.
                                 list is read from
                                 ``$CREDENTIALS_DIRECTORY/RMT_OPERATOR_TOKENS``
                                 instead of the environment variable.
+  * ``RMT_AGENT_TOKENS``     -- ``name:token`` pairs for agents using the
+                                ``/agent/*`` gateway. Propose-only: never
+                                accepted on grant, approve or any other
+                                operator route. Same custody as
+                                ``RMT_OPERATOR_TOKENS``. A name or token shared
+                                with an operator stops startup.
   * ``RMT_NOTIFY_WEBHOOK_URL``-- optional held-action notification sink. Unset
                                 => notifications are logged only.
   * ``RMT_AUTH_SEPARATION``   -- S3: enforce approver != grantor for
@@ -101,6 +107,19 @@ def auth_enabled() -> bool:
     return _env_bool("RMT_AUTH_ENABLED", True, strict=True)
 
 
+def _agent_tokens_raw() -> str:
+    """The raw ``RMT_AGENT_TOKENS`` list; same custody rules as
+    :func:`_operator_tokens_raw`."""
+    creds_dir = os.environ.get("CREDENTIALS_DIRECTORY", "").strip()
+    if creds_dir:
+        try:
+            with open(os.path.join(creds_dir, "RMT_AGENT_TOKENS")) as f:
+                return f.read()
+        except OSError:
+            pass
+    return os.environ.get("RMT_AGENT_TOKENS", "") or ""
+
+
 def _operator_tokens_raw() -> str:
     """The raw ``name:token,...`` string, preferring a systemd
     ``LoadCredential=RMT_OPERATOR_TOKENS:<path>`` file (via
@@ -126,7 +145,27 @@ def operator_tokens() -> dict[str, str]:
     tolerated; malformed entries (no ``:``, empty name or token) are skipped.
     Read dynamically so rotating a token is just a drop-in edit + restart.
     """
-    raw = _operator_tokens_raw()
+    return _parse_tokens(_operator_tokens_raw())
+
+
+def agent_tokens() -> dict[str, str]:
+    """Parse ``RMT_AGENT_TOKENS`` -> ``{token: agent_name}`` (same format).
+
+    An agent token can only propose (``/agent/act``, ``/agent/act/llm``,
+    ``/agent/act/preview``). It is not an operator credential, so an agent
+    holding one cannot grant itself authority or approve its own holds."""
+    return _parse_tokens(_agent_tokens_raw())
+
+
+def agent_operator_overlap() -> set[str]:
+    """Names of agents that are also operators, by name or by token. Must be
+    empty: an overlap would give the agent operator powers."""
+    agents, operators = agent_tokens(), operator_tokens()
+    names = set(operators.values())
+    return {n for t, n in agents.items() if t in operators or n in names}
+
+
+def _parse_tokens(raw: str) -> dict[str, str]:
     out: dict[str, str] = {}
     for entry in raw.split(","):
         entry = entry.strip()

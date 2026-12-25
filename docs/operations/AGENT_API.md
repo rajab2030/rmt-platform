@@ -16,9 +16,20 @@ second, lighter path.
 
 ## 1. Authentication
 
-Every route below requires an authenticated operator:
-`Authorization: Bearer <token>` or `X-API-Key: <token>`, matched against
-`RMT_OPERATOR_TOKENS`. The matched name is recorded as `granted_by` on any
+Send `Authorization: Bearer <token>` or `X-API-Key: <token>`. There are two
+kinds of token:
+
+| Token | Set in | Accepted on |
+|---|---|---|
+| **Agent** (propose-only) | `RMT_AGENT_TOKENS` | `/agent/act`, `/agent/act/preview`, `/agent/act/llm` |
+| **Operator** | `RMT_OPERATOR_TOKENS` | every route, including grant and approve |
+
+**Give an agent an agent token, never an operator token.** An operator token can
+grant authority *and* approve holds, so an agent holding one could complete the
+whole lifecycle alone. With an agent token, the token's name is used as
+`agent_id` and the body's value is ignored.
+
+The matched operator name is recorded as `granted_by` on any
 grant you issue — not a free-text field, so it's trustworthy in the evidence
 trail. See `docs/operations/CONFIG.md` for how tokens are provisioned.
 
@@ -31,7 +42,7 @@ POST /agent/authority/grant   (operator issues a scoped, single-use grant)
 POST /agent/act/preview       (optional — zero side effects, see §5)
         │
         ▼
-POST /agent/act               (the agent proposes)
+POST /agent/act               (the agent proposes, with its agent token)
         │
         ├── decision: "allow"          → executed immediately, verified
         ├── decision: "hold" /
@@ -45,8 +56,8 @@ POST /agent/act               (the agent proposes)
 
 ```bash
 curl -X POST https://<host>/agent/authority/grant \
-  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
-  -d '{"operation": "create", "target": "v1.0.0-release"}'
+  -H "Authorization: Bearer <operator token>" -H "Content-Type: application/json" \
+  -d '{"operation": "create", "target": "v1.0.0-release", "operational_context": "git"}'
 ```
 
 Returns:
@@ -56,6 +67,7 @@ Returns:
   "grant_id": "90451fad172e",
   "operation": "create",
   "target": "v1.0.0-release",
+  "operational_context": "git",
   "granted_by": "<operator name from your token>",
   "expires_at": "2026-09-11T09:19:44Z",
   "consumed": false,
@@ -63,18 +75,21 @@ Returns:
 }
 ```
 
-A grant is **operation- and target-scoped** (exact string match, never a
-prefix or pattern), **time-limited** (`RMT_AGENT_GRANT_TTL_SECONDS`, default
-300s), and **single-use** — consumed the moment a proposal using it is
-accepted into the governed pipeline (executed or held; a pre-governance
-refusal leaves it untouched). Grants are durable (RMT-CAP-08) — they survive
+A grant is **operation-, target- and domain-scoped** (exact string match, never
+a prefix or pattern), **time-limited** (`RMT_AGENT_GRANT_TTL_SECONDS`, default
+300s), and **single-use** — claimed atomically before a proposal enters the
+governed pipeline, so concurrent proposals cannot share it. It is handed back
+only if governance refuses the proposal; if the outcome is unknown
+(`decision: "error"`) it stays consumed and you need a new one.
+`operational_context` defaults to `"homelab"`; a proposal naming a different
+domain is refused with `grant_scope_mismatch`. Grants are durable (RMT-CAP-08) — they survive
 a service restart, unlike in earlier versions of this surface.
 
 ### Step 2 — Propose
 
 ```bash
 curl -X POST https://<host>/agent/act \
-  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <agent token>" -H "Content-Type: application/json" \
   -d '{
     "agent_id": "release-bot",
     "goal": "tag the v1.0.0 release",
@@ -92,7 +107,8 @@ curl -X POST https://<host>/agent/act \
 `restart_component`, `create_checkpoint`, `scale_down`, `isolate_component`
 — anything else is refused before a proposal is even built
 (`decision: "invalid"`). `operational_context` selects which domain/adapter
-resolves the action — `"homelab"` (default) or `"git"` today; see
+resolves the action — `"homelab"` (default) or `"git"` today, and nothing else
+(adapter names such as `"docker"` are refused); see
 `docs/RMT_CAP_06_PROPOSAL.md` for what adding a domain involves.
 `expected_state` is domain-specific (`"running"` for homelab, `"present"` /
 `"absent"` for the git-tag domain) — get it wrong and verification will
@@ -102,7 +118,7 @@ correctly report a mismatch even on a successful execution.
 
 ```bash
 curl -X POST "https://<host>/homelab/approve?approval_id=<id>&approved=true" \
-  -H "Authorization: Bearer <token>"
+  -H "Authorization: Bearer <operator token>"
 ```
 
 (Yes — `/homelab/approve`, regardless of domain. It's the one continuation
@@ -117,7 +133,7 @@ calling code on:
 | `decision` | Meaning | Reached governance? |
 |---|---|---|
 | `disabled` | The agent surface is off (`RMT_AGENT_ENABLED`) | No |
-| `invalid` | Unrecognized `mechanism` | No |
+| `invalid` | Unrecognized `mechanism` or `operational_context` | No |
 | `no_authority` | No grant, wrong scope, consumed, or expired — `detail` says which | No |
 | `hold` | Held for human approval (default policy) | Yes — held, not executed |
 | `escalated_hold` | Held because of a T13 dependency-cascade escalation, even if your default wouldn't have required approval | Yes — held, not executed |
@@ -128,7 +144,7 @@ calling code on:
 
 `/agent/act/preview`'s `decision` is `disabled` / `no_proposal` (empty goal
 or target) / `preview` (resolved — see §5) / `invalid_proposal` (bad
-mechanism).
+mechanism or `operational_context`).
 
 ## 4. The evidence receipt — what's guaranteed vs. informational
 
@@ -181,7 +197,8 @@ show a human what an agent is about to ask for before they grant anything.
   it.
 - **This is a trusted-LAN, shared-bearer-token model** (posture "b" in the
   threat model), not per-agent cryptographic identity or a multi-tenant RBAC
-  system — every token holder can grant and propose on behalf of anyone.
+  system. An agent token can only propose, but any *operator* token can grant,
+  propose and, unless `RMT_AUTH_SEPARATION=true`, approve its own proposal.
 - **`operational_context` values are not self-service.** Adding a new domain
   is an above-Core code change (an adapter + observer), not a request
   parameter that unlocks new behavior on its own.
