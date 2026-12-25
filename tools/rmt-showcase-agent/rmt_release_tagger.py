@@ -122,7 +122,8 @@ def main() -> None:
     print(f"RMT release tagger | {RMT_URL} | agent: {AGENT_ID} | tag: {args.tag}")
 
     grant = _call("POST", "/agent/authority/grant",
-                  {"operation": "create", "target": args.tag})
+                  {"operation": "create", "target": args.tag,
+                   "operational_context": "git"})
     print(f"\n1. Grant {grant['grant_id']}: create '{args.tag}' only, single use, "
           f"expires {grant['expires_at']}")
 
