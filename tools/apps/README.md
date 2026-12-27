@@ -5,8 +5,10 @@ computer. They run as normal systemd **user services**: no container engine
 and no administrator rights. Made for Pop!_OS and Ubuntu.
 
 ```bash
-tools/apps/rmt-apps.sh        # start RMT; Ctrl+C stops it
-tools/apps/rmt-apps.sh key    # show the access key for the page
+tools/apps/rmt-apps.sh            # start RMT; Ctrl+C stops it
+tools/apps/rmt-apps.sh key        # show the access key for the page
+tools/apps/rmt-apps.sh install    # run it in the background, also after a restart
+tools/apps/rmt-apps.sh uninstall  # stop running it in the background
 ```
 
 Then open <http://127.0.0.1:18800/apps/ui>. The page is in Arabic and English.
@@ -29,7 +31,8 @@ url = "http://127.0.0.1:3200/"
 ```
 
 `health_url` must be on this computer and answer when the application works.
-Restart RMT after a change. An invalid file stops RMT with the reason.
+Run `install` again after a change (or restart RMT, if you start it by hand).
+An invalid file is refused with the reason.
 
 ## What each state means
 
@@ -53,5 +56,5 @@ only when that check passed.
 
 ## Remove it
 
-Delete `~/.config/rmt` and `~/.local/share/rmt`. The second holds the records
+Run `tools/apps/rmt-apps.sh uninstall`, then delete `~/.config/rmt` and `~/.local/share/rmt`. The second holds the records
 of past actions.

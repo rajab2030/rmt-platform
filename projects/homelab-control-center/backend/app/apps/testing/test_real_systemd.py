@@ -9,6 +9,7 @@ import signal
 import socket
 import subprocess
 import sys
+import urllib.request
 import uuid
 from pathlib import Path
 
@@ -90,3 +91,37 @@ def test_real_service_lifecycle_without_docker(tmp_path, monkeypatch):
         _systemctl("daemon-reload")
         monkeypatch.delenv("RMT_APPS_CONFIG")
         domain.register_apps_domain()
+
+
+@pytest.mark.skipif(
+    os.environ.get("GITHUB_ACTIONS") != "true",
+    reason="installs a real background service; only on throwaway CI machines",
+)
+def test_launcher_installs_a_working_background_service():
+    launcher = Path(__file__).parents[6] / "tools" / "apps" / "rmt-apps.sh"
+    env = {**os.environ, "RMT_APPS_PORT": "18877"}
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    page = "http://127.0.0.1:18877/apps/ui"
+
+    def run(command):
+        return subprocess.run(
+            [str(launcher), command], env=env, capture_output=True, text=True, timeout=300
+        )
+
+    try:
+        for _ in range(2):  # a second install restarts it cleanly
+            result = run("install")
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert opener.open(page, timeout=5).status == 200
+        assert _systemctl("is-enabled", "rmt-apps.service").strip() == "enabled"
+
+        # The service itself must be able to ask systemd about applications.
+        request = urllib.request.Request(
+            "http://127.0.0.1:18877/apps", headers={"X-API-Key": run("key").stdout.strip()}
+        )
+        assert '"not_installed"' in opener.open(request, timeout=10).read().decode()
+    finally:
+        removed = run("uninstall")
+    assert removed.returncode == 0, removed.stderr
+    with pytest.raises(OSError):
+        opener.open(page, timeout=2)
