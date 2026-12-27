@@ -46,6 +46,8 @@ from app.core.intelligence.api import router as intelligence_router
 from app.engineering.api import router as engineering_router
 from app.agent.api import router as agent_router
 from app.coding_agent.api import router as coding_agent_router
+from app.apps.api import router as apps_router
+from app.apps.domain import register_apps_domain
 from app.budget.api import router as budget_router
 from app.reasoning.api import router as reasoning_router
 from app.budget.bootstrap import register_budget_domain
@@ -181,6 +183,10 @@ async def lifespan(app: FastAPI):
     # select or replace them.
     register_budget_domain()
 
+    # Application runtime: ordinary applications run without a container
+    # engine. Off unless RMT_APPS_CONFIG is set; an invalid file stops startup.
+    register_apps_domain()
+
     # Ensure the SQLite substrate exists before anything reads or writes it.
     # Both tables live in data/observability.db and are created by these
     # (idempotent) init_storage() calls; nothing else invokes them, so a fresh
@@ -277,6 +283,9 @@ app.include_router(coding_agent_router)
 # Budget routes perform both operator authentication and domain-specific role
 # checks. The UI is only a client of these server-side boundaries.
 app.include_router(budget_router)
+
+# Application runtime: list, start, stop and restart configured applications.
+app.include_router(apps_router)
 
 # RMT-CAP-13: evidence-grounded incident explainer. Read-only, opt-in
 # (RMT_REASONING_ENABLED), entirely behind operator authentication.

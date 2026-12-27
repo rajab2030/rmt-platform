@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RMT</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#f4f5f7;--card:#fff;--ink:#1b2330;--mute:#5b6675;--line:#d8dde4;--accent:#8a6410;--ok:#17713f;--bad:#b02a23;--wait:#8a5a00}
+@media(prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b2129;--ink:#e9edf2;--mute:#a3adba;--line:#323b46;--accent:#e0b856;--ok:#63cf92;--bad:#ff8f86;--wait:#f0bd5c}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.6 system-ui,"Noto Sans Arabic","Segoe UI",sans-serif}
+main{max-width:44rem;margin:auto;padding:1.5rem 1rem 3rem}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem}
+h1{font-size:1.5rem;margin:0}h2{font-size:1.2rem;margin:0}
+section,form{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem;margin-bottom:1rem}
+.top{display:flex;justify-content:space-between;gap:1rem;align-items:center;flex-wrap:wrap}
+.state{font-weight:700}.running{color:var(--ok)}.failed,.not_responding,.not_installed{color:var(--bad)}.starting,.stopping,.unknown{color:var(--wait)}.stopped{color:var(--mute)}
+.note{color:var(--mute);margin:.4rem 0 0;overflow-wrap:anywhere}
+.row{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem;align-items:center}
+button,.open{font:inherit;min-height:44px;padding:.4rem 1.1rem;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+button:hover:not(:disabled),.open:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input{font:inherit;width:100%;min-height:44px;padding:.4rem .7rem;border:1px solid var(--mute);border-radius:8px;background:var(--bg);color:var(--ink);margin:.4rem 0 .8rem}
+#msg{min-height:1.6em;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<header><h1 id="title"></h1><button id="lang" type="button"></button></header>
+<p id="msg" role="status" aria-live="polite"></p>
+<form id="login" hidden><label for="token" id="tokenLabel"></label><input id="token" type="password" autocomplete="off" required><button id="enter"></button></form>
+<div id="apps"></div>
+</main>
+<script>
+const T={ar:{title:"تطبيقاتي",lang:"English",token:"مفتاح الدخول إلى RMT",enter:"دخول",start:"تشغيل",stop:"إيقاف",restart:"إعادة تشغيل",open:"فتح",
+running:"يعمل",stopped:"متوقف",starting:"يبدأ",stopping:"يتوقف",failed:"توقف بسبب خطأ",not_responding:"مفتوح لكنه لا يستجيب",not_installed:"غير مثبت",unknown:"تعذّر الفحص",
+none:"لا توجد تطبيقات مسجلة بعد. أضفها في ملف apps.toml ثم أعد تشغيل RMT.",bad:"المفتاح غير صحيح.",net:"RMT لا يستجيب. تأكد أنه يعمل.",
+busy:"جارٍ التنفيذ…",done:"تم، وتأكد RMT من النتيجة.",unsure:"نُفّذ الأمر، لكن النتيجة ليست كما هو متوقع.",fail:"لم ينجح: ",sure:n=>`إيقاف ${n}؟ سينقطع عن كل من يستخدمه الآن.`},
+en:{title:"My applications",lang:"العربية",token:"RMT access key",enter:"Sign in",start:"Start",stop:"Stop",restart:"Restart",open:"Open",
+running:"Running",stopped:"Stopped",starting:"Starting",stopping:"Stopping",failed:"Stopped by an error",not_responding:"Open but not responding",not_installed:"Not installed",unknown:"Could not check",
+none:"No applications yet. Add one to apps.toml, then restart RMT.",bad:"That key is not correct.",net:"RMT is not answering. Check that it is running.",
+busy:"Working…",done:"Done, and RMT checked the result.",unsure:"The command ran, but the result is not what was expected.",fail:"It did not work: ",sure:n=>`Stop ${n}? Everyone using it will be disconnected.`}};
+const $=id=>document.getElementById(id);
+const mem=(k,v)=>{try{if(v===undefined)return sessionStorage.getItem(k);v===null?sessionStorage.removeItem(k):sessionStorage.setItem(k,v)}catch{return null}};
+let lang=mem("lang")||(navigator.language.startsWith("ar")?"ar":"en"),token=mem("token")||"",list=null,busy=false;
+const t=k=>T[lang][k],say=m=>$("msg").textContent=m;
+function el(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+function draw(){
+  document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";
+  document.title="RMT · "+t("title");$("title").textContent=t("title");$("lang").textContent=t("lang");$("tokenLabel").textContent=t("token");$("enter").textContent=t("enter");
+  if(!list)return $("apps").replaceChildren();
+  if(!list.length)return $("apps").replaceChildren(el("p",{textContent:t("none")}));
+  $("apps").replaceChildren(...list.map(a=>{
+    const up=["running","not_responding","starting"].includes(a.state),blocked=["unknown","not_installed"].includes(a.state);
+    const b=(op,off)=>el("button",{type:"button",textContent:t(op),disabled:busy||blocked||off,onclick:()=>act(a,op)});
+    const row=el("div",{className:"row"},b("start",up),b("stop",!up),b("restart",!up));
+    if(a.url&&a.state==="running")row.append(el("a",{className:"open",href:a.url,target:"_blank",rel:"noopener",textContent:t("open")}));
+    const s=el("section",{},el("div",{className:"top"},el("h2",{textContent:a.name}),el("span",{className:"state "+a.state,textContent:t(a.state)||a.state})));
+    if(a.detail)s.append(el("p",{className:"note",dir:"ltr",textContent:a.detail}));
+    s.append(row);return s}));
+}
+async function call(path,method="GET"){
+  const r=await fetch("/apps"+path,{method,headers:token?{"X-API-Key":token}:{}});
+  if(r.status===401){const had=token;token="";mem("token",null);list=null;$("login").hidden=false;say(had?t("bad"):"");draw();return null}
+  const body=await r.json();if(!r.ok)throw Error(typeof body.detail==="string"?body.detail:r.status);return body}
+async function load(quiet){
+  if(busy)return;
+  try{const d=await call("");if(d&&!busy){const key=l=>JSON.stringify((l||[]).map(a=>[a.id,a.state]));const changed=key(d)!==key(list);list=d;$("login").hidden=true;if(!quiet||changed||$("msg").textContent===t("net"))say("");if(!quiet||changed)draw()}}catch{say(t("net"))}}
+async function act(a,op){
+  if(op==="stop"&&!confirm(t("sure")(a.name)))return;
+  busy=true;say(t("busy"));draw();
+  try{const r=await call(`/${a.id}/${op}`,"POST");
+    if(r){list=list.map(x=>x.id===a.id?r.app:x);say(!r.success?t("fail")+r.message:r.verification==="verified_success"?t("done"):t("unsure"))}}
+  catch(e){say(t("fail")+e.message)}
+  busy=false;draw()}
+$("login").onsubmit=e=>{e.preventDefault();token=$("token").value.trim();mem("token",token);$("token").value="";load()};
+$("lang").onclick=()=>{lang=lang==="ar"?"en":"ar";mem("lang",lang);say("");draw()};
+draw();load();setInterval(()=>{if(!document.hidden&&$("login").hidden)load(true)},5000);
+</script>
+</body>
+</html>
