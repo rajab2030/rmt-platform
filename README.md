@@ -1,4 +1,4 @@
-# RMT — ask me first, for AI agents
+# RMT — run your applications from one place
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/rmt-logo.svg"><img src="docs/assets/brand/rmt-logo-light.svg" alt="RMT — Risk-Mitigated Transactions Platform" width="640"></picture></p>
 
@@ -6,15 +6,28 @@
 
 **English** · [العربية](README.ar.md)
 
-**RMT is a free, open-source "ask me first" layer for AI agents.** It checks
-each action an agent sends through it, holds the risky ones until a person
-says yes, and keeps a record of what really happened.
+**RMT is a free, open-source platform for running and managing different
+applications from one place, whatever they run on.** It starts and stops them,
+shows whether they really work, and keeps a record of what was done. Docker is
+one way to run an application, not a requirement.
 
-[Try it in 2 minutes](#try-it-in-2-minutes) ·
-[Watch it in your browser](https://rajab2030.github.io/rmt-platform/) ·
-[Ask a question](https://github.com/rajab2030/rmt-platform/discussions)
+## Run your applications
 
-## Who it's for
+On Pop!_OS or Ubuntu, with Python 3.12 or newer:
+
+```bash
+git clone https://github.com/rajab2030/rmt-platform.git
+cd rmt-platform
+tools/apps/rmt-apps.sh
+```
+
+Open <http://127.0.0.1:18800/apps/ui>. No Docker, no administrator rights,
+no accounts. [Add your applications](tools/apps/README.md).
+
+This part is new: it manages applications you have already installed as user
+services on the same computer. It doesn't install or update them yet.
+
+## Also included: "ask me first" for AI agents
 
 You let an AI agent (a coding agent like Claude Code, or your own script)
 run commands on your machine, your repo or your homelab. Most of what it does
@@ -30,7 +43,7 @@ RMT sits between the agent and those actions:
 | "Did that actually work?" is a guess. | RMT checks the result afterwards. "Couldn't check" is shown as that, never as success. |
 | No trail of who allowed what. | Every request, decision, approval and result is saved and linked, and can be exported. |
 
-## Try it in 2 minutes
+### Try the agent demo in 2 minutes
 
 You need [Git](https://git-scm.com/downloads) and
 [Docker](https://www.docker.com/products/docker-desktop/) (with Compose v2).
@@ -59,7 +72,7 @@ recording.* [Transcript and setup](docs/assets/agent-governance-demo.md).
 No Docker? Use the [step-by-step guide](GETTING_STARTED.md) (Python 3.12).
 Trouble? See the [quickstart troubleshooting](quickstart/README.md#troubleshooting).
 
-## Use it with Claude Code
+### Use it with Claude Code
 
 A small hook makes Claude Code ask RMT before each shell command. Commands that
 match a short list of risky patterns (force-push, hard reset, recursive
