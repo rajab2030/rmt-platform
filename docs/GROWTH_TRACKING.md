@@ -1133,3 +1133,91 @@ was made this run.
    first non-zero view count in a month — a small but real signal that a
    wider, less specialist pass at the README is worth another attempt this
    month.
+
+## 2026-12-28
+
+**Repo:** rajab2030/rmt-platform
+**Description:** A free "ask me first" layer for AI agents: risky actions wait for your yes, and every action leaves a record you can check. 2-minute local demo.
+
+| Metric | Value |
+|---|---|
+| Stars | 0 |
+| Forks | 3 |
+| Topics | agent-governance, ai-agents, ai-governance, audit-trail, control-plane, devops-automation, homelab, llm-agents, policy-engine, risk-management (all 10 expected topics present) |
+
+Traffic data (trailing 14-day window, 2026-12-14 through 2026-12-27 — `gh api`
+was reachable this run):
+
+| Metric (trailing 14 days) | Value |
+|---|---|
+| Views | 4 (1 unique visitor) |
+| Clones | 235 (108 unique cloners) |
+| Top referrers | github.com — 1 view, 1 unique |
+| Top popular paths | `/rajab2030/rmt-platform` ("Overview") — 2 views, 1 unique; `/rajab2030/rmt-platform/issues` ("/issues") — 2 views, 1 unique |
+
+**Deltas vs. prior entry (2026-12-21):**
+
+- Stars: 0 → 0 (no change, seventeen consecutive tracked weeks now)
+- Forks: 3 → 3 (no change — last week's new fork hasn't been followed by
+  another yet)
+- Views (trailing 14d): 2 (1 unique) → 4 (1 unique) — total views up, but
+  still just one distinct visitor across the whole window, same as last
+  week.
+- Clones (trailing 14d): 308 (124 unique) → 235 (108 unique) — down roughly
+  24% on total clones and 13% on unique cloners, after two straight weeks
+  above 290. No referrer evidence behind the bulk of the volume, consistent
+  with the CI/bot/mirror explanation flagged repeatedly since 2026-10-12.
+- Popular paths: the exact same two paths as last entry — repo Overview and
+  the Issues tab — for the second consecutive week, each still at a single
+  unique visitor. Too little volume to call a trend, but it's the same
+  specific visitor pattern (checking the repo and its issues, not just
+  landing on the front page) seen last week.
+
+Repo-side, two PRs landed since the last entry, both above-Core: **#60**
+(`bb08efb`, 2026-12-25) adds a second worked example of the governed
+lifecycle — `tools/rmt-showcase-agent/rmt_release_tagger.py`, a standalone
+stdlib-only client that creates a git release tag through the full
+grant → preview → propose → hold → approve → verify path (approval requires
+typing the tag name back, no auto-approve, exits 0 only on
+`verified_success`), plus a new walkthrough section in `GETTING_STARTED.md`.
+This is the first time the repo demonstrates the governance pattern applied
+to a domain other than the original showcase action. **#59** (`9a56c37`,
+2026-12-25) is a security-hardening pass fixing four high-priority findings
+in the agent gateway itself: agent tokens are now propose-only with durable
+separation of duties, grant claims are atomic and single-use, grants are
+domain-scoped, and reads of a caller-chosen git repository go through new
+safe-path checks (`app/coding_agent/safe_git.py`) rather than trusting
+caller-supplied paths directly; the release tagger was also updated to name
+the git domain when it requests a grant. Both are documented in
+`docs/RMT_SECURITY_REMEDIATION.md` and reflected in updated
+`RMT_GUARANTEES.md`/`RMT_THREAT_MODEL.md` sections. No `app/core` change in
+either PR. A spot check of README-referenced links (the MIT license badge,
+`README.ar.md`, `GETTING_STARTED.md`, the demo walkthrough doc,
+`docs/operations/AGENT_API.md`, `RMT_GUARANTEES.md`, `RMT_THREAT_MODEL.md`,
+and the new `rmt_release_tagger.py`) found everything present, and repo
+topics are unchanged and complete — no hygiene fix was made this run.
+
+**Suggested next actions (outside GitHub):**
+
+1. **Submit the gateway-hardening findings (#59) to the tl;dr sec newsletter**
+   (https://tldrsec.com — via its "suggest a link" submission form) — a
+   security-engineer-focused curated newsletter not yet tried in any prior
+   week (distinct from r/netsec, Hacker Newsletter, DevOps Weekly, and
+   Changelog News already suggested). The concrete hook: four specific,
+   nameable findings fixed in one pass — propose-only agent tokens with
+   durable separation of duties, atomic single-use grant claims,
+   domain-scoped grants, and safe reads of a caller-chosen git repository —
+   each with real enforcement code (`app/coding_agent/safe_git.py`,
+   `app/agent/authority.py`) to back it up, which is exactly the kind of
+   concrete fix tl;dr sec's readership looks for over a generic security
+   claim.
+2. **Post the release-tagger (#60) to r/softwarearchitecture**
+   (https://www.reddit.com/r/softwarearchitecture/submit) — a venue this
+   log hasn't tried, and a better fit for this week's story than any
+   security- or homelab-focused subreddit already used: the hook isn't a
+   new feature so much as proof the frozen-Core/domain split actually holds
+   up in practice — a second domain (git-tag releases) was built entirely
+   above Core and reuses the exact same grant → preview → propose → hold →
+   approve → verify path as the original showcase action, with zero changes
+   to `app/core`. Frame it as "what it looks like when your core lifecycle
+   is boring enough that a second use case just plugs into it."
