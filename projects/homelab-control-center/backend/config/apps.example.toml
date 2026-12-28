@@ -1,0 +1,12 @@
+# Applications RMT may run, stop and check. Nothing outside this list can be
+# touched. Copy it to ~/.config/rmt/apps.toml and edit it there.
+#
+# unit        the application's systemd *user* service
+# health_url  an address on this machine that answers when the app works
+# url         optional: the link shown next to the application
+
+[apps.parlez]
+name = "Parlez"
+unit = "parlez.service"
+health_url = "http://127.0.0.1:3200/login"
+url = "http://127.0.0.1:3200/"

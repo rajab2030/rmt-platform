@@ -8,20 +8,23 @@ Conflicting historical descriptions of RMT are obsolete as definitions. They may
 
 ## RMT Identity and Purpose
 
-**RMT stands for Risk-Mitigated Transactions** — defined 2026-09-11 to match
-what the platform actually is, superseding any earlier or informal meaning of
-the initials. Every consequential action the platform touches, in any domain,
-is treated as a transaction that must be risk-mitigated — policy-checked,
-risk-assessed, authorized, and verified — before and after it happens, never
-assumed safe by default.
+**RMT is a platform for running and managing different applications from one
+place, whatever they run on.** Applications are modules; the platform knows
+each one's identity, runs it, checks its health and holds its configuration.
+This restores the founding architecture
+([RMT Platform Core v0.2](../projects/homelab-control-center/docs/architecture/RMT-Platform-Core-v0.2.md),
+2026-07-28), by owner decision on 2026-12-27.
 
-RMT is a general-purpose intelligent control, execution, and governance platform. It is not a specialized application.
-
-RMT enables services, applications, systems, and AI agents to operate under a common control layer:
-
-**Understand → Decide → Govern → Authorize → Execute → Verify → Learn**
-
-This common layer provides the foundation for controlled operation across different environments and domains.
+- **Docker is one way to run an application, never the basis of the platform.**
+  Ordinary operating-system services, virtual machines and cloud hosts are
+  equal alternatives. RMT must be useful on a computer without Docker.
+- **Governance serves the applications; it is not the purpose of the platform.**
+  Starting, stopping or changing an application goes through one controlled
+  path, so that it is allowed, recorded and checked:
+  **Understand → Decide → Govern → Authorize → Execute → Verify → Learn**
+- **RMT is the project's name.** "Risk-Mitigated Transactions", added on
+  2026-09-11, is no longer its definition. Where older documents use it, it
+  describes the governance part only.
 
 ## RMT Core
 
@@ -31,7 +34,7 @@ The Core must remain reusable across domains. Domain concepts, domain rules, dom
 
 ## Core and Domain Boundaries
 
-Banking Risk Management, Budget Control, AI Agent Governance, IT/Cloud Operations, and future domains are capabilities or products built on top of RMT. They are not reasons to make the RMT Core domain-specific.
+Banking Risk Management, language learning (Parlez), Budget Control, AI Agent Governance, IT/Cloud Operations, and future domains are applications or capabilities built on top of RMT. They are not reasons to make the RMT Core domain-specific.
 
 These capabilities may be implemented as products, domain modules, integrations, adapters, or applications that consume the RMT Core’s common layer and contracts.
 

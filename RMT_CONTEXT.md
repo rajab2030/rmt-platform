@@ -106,10 +106,15 @@ documents still govern architecture. See HANDOFF.md for additional evidence limi
 
 ## 1. RMT identity and purpose
 
-**RMT = Risk-Mitigated Transactions** (defined 2026-09-11;
-`docs/RMT_MASTER_DEFINITION.md` is authoritative). Every consequential action
-in any domain is a transaction the platform risk-mitigates — policy, risk,
-authorization, execution, verification — never assumed safe by default.
+**RMT is a platform for running and managing different applications from one
+place, whatever they run on** (owner decision 2026-12-27, restoring the
+founding v0.2 architecture; `docs/RMT_MASTER_DEFINITION.md` is authoritative).
+Docker is one runtime, not the basis; governance serves the applications.
+"Risk-Mitigated Transactions" (2026-09-11) is no longer the definition.
+
+**Next action (2026-12-27):** prove the application runtime
+(`backend/app/apps/`, `tools/apps/`) by running Parlez on the owner's
+Pop!_OS computer without Docker. No new agent-governance capability until then.
 
 RMT is a general-purpose intelligent control, execution, and governance
 platform. The Core is domain-agnostic: it governs services, applications,

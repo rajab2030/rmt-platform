@@ -85,9 +85,10 @@ npm run test:e2e    # playwright; spins up backend (port 18080) and frontend (po
 
 ### Core lifecycle and the frozen Core
 
-The platform's identity is RMT = **R**isk-**M**itigated **T**ransactions: every
-consequential action in any domain is governed through one lifecycle before
-it's allowed to happen:
+RMT is a platform for running and managing different applications from one
+place, whatever they run on (`docs/RMT_MASTER_DEFINITION.md`). Docker is one
+runtime among several, never the basis. Every consequential action on an
+application goes through one lifecycle before it's allowed to happen:
 
 **Understand → Decide → Govern → Authorize → Execute → Verify → Learn**
 
@@ -117,6 +118,8 @@ they never authorize, approve, or manufacture governance evidence.
 Everything under `backend/app/` other than `core/` and `ops/` is a **domain**
 that consumes the Core lifecycle without embedding its own rules into Core:
 
+- `apps/` — application runtime: runs, stops and checks ordinary applications
+  as systemd user services, without a container engine (`tools/apps/README.md`).
 - `agent/` — external-agent integration: grants, authority, preview,
   reference agent, LLM client/agent.
 - `budget/` — Budget Control: ledger, transactions, approval workflow,
