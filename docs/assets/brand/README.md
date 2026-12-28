@@ -4,6 +4,11 @@ The official RMT logo: a shield with an integrated "RMT" monogram and a
 checkmark, next to the "RMT" wordmark and the descriptor
 "Risk-Mitigated Transactions Platform".
 
+RMT now stands for **Run, Monitor, Track** (owner decision 2026-12-28). The
+descriptor drawn in the logo artwork, and the matching `title` and
+`aria-label` inside the full-lockup SVGs, still read the old name until the
+artwork itself is updated. The shield mark files carry no descriptor.
+
 ## Vector (use these first)
 
 | File | Use |
