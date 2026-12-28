@@ -50,7 +50,7 @@ agent and a real system and does three things:
    is recorded and linked together, and can be exported as a signed bundle
    that someone else can check offline.
 
-That became RMT (Risk-Mitigated Transactions). Every consequential action, in
+That became RMT (Run, Monitor, Track). Every consequential action, in
 any domain, goes through one lifecycle: Understand → Decide → Govern →
 Authorize → Execute → Verify → Learn.
 

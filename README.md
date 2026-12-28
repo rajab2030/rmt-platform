@@ -1,12 +1,12 @@
 # RMT — run your applications from one place
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/rmt-logo.svg"><img src="docs/assets/brand/rmt-logo-light.svg" alt="RMT — Risk-Mitigated Transactions Platform" width="640"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/rmt-logo.svg"><img src="docs/assets/brand/rmt-logo-light.svg" alt="RMT — Run, Monitor, Track" width="640"></picture></p>
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **English** · [العربية](README.ar.md)
 
-**RMT is a free, open-source platform for running and managing different
+**RMT (Run, Monitor, Track) is a free, open-source platform for running and managing different
 applications from one place, whatever they run on.** It starts and stops them,
 shows whether they really work, and keeps a record of what was done. Docker is
 one way to run an application, not a requirement.

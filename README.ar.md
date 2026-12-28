@@ -2,13 +2,13 @@
 
 # RMT: شغّل تطبيقاتك من مكان واحد
 
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/rmt-logo.svg"><img src="docs/assets/brand/rmt-logo-light.svg" alt="RMT — Risk-Mitigated Transactions Platform" width="640"></picture></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/rmt-logo.svg"><img src="docs/assets/brand/rmt-logo-light.svg" alt="RMT — Run, Monitor, Track (شغّل، راقب، تتبّع)" width="640"></picture></p>
 
 [English](README.md) · **العربية**
 
 > هذه ترجمة للـ README الإنجليزي. عند أي اختلاف، النسخة الإنجليزية هي المرجع.
 
-**RMT منصة مجانية ومفتوحة المصدر لتشغيل التطبيقات المختلفة وإدارتها من مكان
+**RMT (Run, Monitor, Track: شغّل، راقب، تتبّع) منصة مجانية ومفتوحة المصدر لتشغيل التطبيقات المختلفة وإدارتها من مكان
 واحد، أيًا كانت بيئة التشغيل.** تشغّلها وتوقفها، وتُظهر هل تعمل فعلًا، وتحتفظ
 بسجل لما حدث. Docker إحدى طرق التشغيل، وليس شرطًا.
 

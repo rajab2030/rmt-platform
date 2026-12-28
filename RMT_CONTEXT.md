@@ -110,6 +110,7 @@ documents still govern architecture. See HANDOFF.md for additional evidence limi
 place, whatever they run on** (owner decision 2026-12-27, restoring the
 founding v0.2 architecture; `docs/RMT_MASTER_DEFINITION.md` is authoritative).
 Docker is one runtime, not the basis; governance serves the applications.
+RMT stands for **Run, Monitor, Track** (owner decision 2026-12-28).
 "Risk-Mitigated Transactions" (2026-09-11) is no longer the definition.
 
 **Next action (2026-12-27):** prove the application runtime

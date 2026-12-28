@@ -22,8 +22,9 @@ This restores the founding architecture
   Starting, stopping or changing an application goes through one controlled
   path, so that it is allowed, recorded and checked:
   **Understand → Decide → Govern → Authorize → Execute → Verify → Learn**
-- **RMT is the project's name.** "Risk-Mitigated Transactions", added on
-  2026-09-11, is no longer its definition. Where older documents use it, it
+- **RMT stands for Run, Monitor, Track** (owner decision 2026-12-28).
+  "Risk-Mitigated Transactions", added on 2026-09-11, is no longer its
+  definition. Where older documents use it, it
   describes the governance part only.
 
 ## RMT Core
