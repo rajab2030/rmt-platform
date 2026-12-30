@@ -16,8 +16,16 @@ standard-library Python file, and the backend runs from the
 | `git-hard-reset` | high | `git reset --hard` |
 | `recursive-delete` | high | `rm -rf build/` (also matches `git rm -r`) |
 | `git-clean-force` | medium | `git clean -fd` |
-| `sudo` | medium | `sudo …` |
+| `find-delete` | high | `find . -delete`, `find … -exec rm` |
+| `docker-volume-delete` | high | `docker volume rm …` |
+| `sudo` | medium | `sudo …`, `env sudo …` |
 | `service-restart` | medium | `systemctl restart …` |
+
+A command that may **write** to a protected location is held too, under the
+same rules as a file edit: the guard's own configuration (`.claude/settings*.json`,
+`.claude/hooks/`), RMT's frozen Core (`app/core/`), `.env` files, and CI or
+git-hook configuration. Commands understood to only read them (`cat`, `grep`,
+`git diff`, `pytest` …) run without delay.
 
 The patterns are defined in
 [`risk_rules.py`](../../projects/homelab-control-center/backend/app/coding_agent/risk_rules.py).
@@ -33,9 +41,16 @@ LLM opinion is used as evidence.
   backend stopping while a command is waiting for a decision. This is
   deliberate (a guard that can brick the tool it guards is worse), but it
   means this is a safety net for a cooperating agent, not a security
-  boundary.
+  boundary. Two kinds of held command are **blocked** instead if nobody
+  decides in time or the backend stops while they wait: `sudo`, and changes to
+  the guard's own configuration. If the backend is already unreachable when a
+  command is proposed, those run too.
 - **Only the listed patterns.** Anything else runs without review, including
-  a risky command written in a way the patterns don't match.
+  a risky command written in a way the patterns don't match. A protected path
+  is only seen when the command spells it out: not one built at run time,
+  matched by a wildcard, reached through a symlink, or written by a script the
+  command runs. To rule those out, make the files read-only to the account the
+  agent runs as.
 - **Only commands that go through the hook.** It governs Claude Code's Bash
   tool in projects where you install it. File edits, other tools, and anything
   you run yourself aren't covered.
