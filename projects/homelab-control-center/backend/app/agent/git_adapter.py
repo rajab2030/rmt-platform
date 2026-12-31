@@ -48,10 +48,20 @@ class GitTagAdapter(ExecutionAdapter):
         operation = request.operation.lower()
         tag_name = request.target
 
+        # git reads a leading "-" as an option: "--list" would exit 0 without
+        # creating a tag and be reported as a completed mutation.
+        if tag_name.startswith("-"):
+            return ExecutionResult(
+                execution_id=request.execution_id,
+                status="failed",
+                success=False,
+                message=f"Invalid tag name {tag_name!r}: must not start with '-'",
+            )
+
         if operation == "create":
-            argv = ["git", "tag", tag_name]
+            argv = ["git", "tag", "--", tag_name]
         elif operation == "remove":
-            argv = ["git", "tag", "-d", tag_name]
+            argv = ["git", "tag", "-d", "--", tag_name]
         else:
             return ExecutionResult(
                 execution_id=request.execution_id,
