@@ -57,6 +57,9 @@ class _Segment:
     words: list[_Word] = field(default_factory=list)
     quotes: list[tuple[int, int]] = field(default_factory=list)
     heredocs: list[tuple[int, int]] = field(default_factory=list)
+    # Not used for masking; read by ``protected_paths``.
+    writes: list[_Word] = field(default_factory=list)  # output-redirect targets
+    piped: bool = False  # output goes to the next segment
 
 
 _KEYWORDS = frozenset({
@@ -123,15 +126,22 @@ def _scan(cmd: str) -> tuple[list[_Segment], list[tuple[int, int]]]:
     n = len(cmd)
     i = 0
     word_start: int | None = None
+    redirecting = False
 
     def end_word(j: int) -> None:
-        nonlocal word_start
+        nonlocal word_start, redirecting
         if word_start is not None:
-            segments[-1].words.append(_Word(cmd[word_start:j], word_start))
+            word = _Word(cmd[word_start:j], word_start)
+            segments[-1].words.append(word)
+            if redirecting:
+                segments[-1].writes.append(word)
             word_start = None
+            redirecting = False
 
     def new_segment() -> None:
+        nonlocal redirecting
         segments.append(_Segment())
+        redirecting = False
 
     def read_delimiter(j: int, strip_tabs: bool) -> int:
         while j < n and cmd[j] in " \t":
@@ -233,21 +243,27 @@ def _scan(cmd: str) -> tuple[list[_Segment], list[tuple[int, int]]]:
             i = k + 1
         elif c == "&" and cmd[i + 1:i + 2] == ">":
             end_word(i)
+            redirecting = True
             i += 3 if cmd.startswith("&>>", i) else 2
         elif c in ";&|()`" or cmd.startswith("$(", i):
             end_word(i)
+            segments[-1].piped = (
+                c == "|" and cmd[i + 1:i + 2] != "|" and cmd[i - 1:i] != "|"
+            )
             new_segment()
             i += 2 if c == "$" else 1
         elif c in "<>":
             end_word(i)
             op = _REDIRECT.match(cmd, i).group(0)
             i += len(op)
+            redirecting = op in (">", ">>", ">|", ">&", "<>")
             if op in ("<<", "<<-"):
                 i = read_delimiter(i, op == "<<-")
             elif op in (">&", "<&"):
                 m = re.compile(r"\s*(\d+-?|-)").match(cmd, i)
                 if m:
                     i = m.end()
+                    redirecting = False
         elif c == "#" and word_start is None:
             k = cmd.find("\n", i)
             k = n if k < 0 else k

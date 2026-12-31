@@ -13,6 +13,7 @@ from typing import Callable
 
 from app.coding_agent import safe_git
 from app.coding_agent.inert_text import mask_inert_text
+from app.coding_agent.protected_paths import protected_write
 
 DEFAULT_BRANCHES = frozenset({"master", "main"})
 
@@ -76,16 +77,29 @@ def _push_targets_default_branch(command: str, cwd: str | None) -> bool:
     return branch is None or branch in DEFAULT_BRANCHES
 
 
+# ``git`` with any global options (``-C dir``, ``-c k=v``) before a subcommand.
+_GIT = r"\bgit(\s+-[^\s;&|]+(\s+[^\s;&|-][^\s;&|]*)?)*\s+"
+
+# Programs that run the command that follows them, with their options. The
+# repeats are possessive (``*+``): a pattern that backtracks on long input
+# would outlast the hook's request timeout, and the hook then fails open.
+_RUN_PREFIX = (
+    r"((env|exec|nohup|time|nice|timeout|xargs|stdbuf|setsid|if|then|else|do|while|until|!"
+    r"|command(?!\s+-[vV]))"
+    r"(\s+-[uICSa]\s+[^\s;&|]+|\s+-[^\s;&|]+|\s+\d[\w.]*|\s+[A-Za-z_]\w*=[^\s;&|]*)*+\s+"
+    r"|[A-Za-z_]\w*=[^\s;&|]*\s+)*+"
+)
+
 RULES: list[RiskRule] = [
     RiskRule(
         "git-force-push",
-        re.compile(r"\bgit\b[^\n;&|]*?\bpush\b[^\n;&|]*(--force(-with-lease)?\b|\s-[a-zA-Z]*f[a-zA-Z]*\b)"),
+        re.compile(r"\bgit\b(?>[^\n;&|]*?\bpush\b)[^\n;&|]*(--force(-with-lease)?\b|\s-[a-zA-Z]*f[a-zA-Z]*\b)"),
         "high",
         "irreversible remote history rewrite",
     ),
     RiskRule(
         "git-remote-ref-delete",
-        re.compile(r"\bgit\b[^\n;&|]*?\bpush\b[^\n;&|]*(\s--delete\b|\s-d\b|\s\+?:\S+)"),
+        re.compile(r"\bgit\b(?>[^\n;&|]*?\bpush\b)[^\n;&|]*(\s--delete\b|\s-d\b|\s\+?:\S+)"),
         "medium",
         "deletes a branch or tag on the remote",
     ),
@@ -104,13 +118,13 @@ RULES: list[RiskRule] = [
     ),
     RiskRule(
         "git-hard-reset",
-        re.compile(r"\bgit\s+reset\s+--hard\b"),
+        re.compile(_GIT + r"reset\b[^\n;&|]*\s--hard\b"),
         "high",
         "discards local work irreversibly",
     ),
     RiskRule(
         "git-clean-force",
-        re.compile(r"\bgit\s+clean\s+(-[a-zA-Z]*f[a-zA-Z]*|--force)\b"),
+        re.compile(_GIT + r"clean\b[^\n;&|]*\s(-[a-zA-Z]*f[a-zA-Z]*|--force)\b"),
         "medium",
         "irreversibly deletes untracked files",
     ),
@@ -121,10 +135,17 @@ RULES: list[RiskRule] = [
         "unrecoverable recursive deletion",
     ),
     RiskRule(
+        "find-delete",
+        re.compile(r"\bfind\b[^\n;&|]*\s(-delete\b|-(exec|ok)(dir)?\s+(/\S*/)?rm\b)"),
+        "high",
+        "unrecoverable deletion of every file the search matches",
+    ),
+    RiskRule(
         "sudo",
         # Command position: start, after ; & | (covers && and ||), a newline,
-        # or a subshell / command-substitution opener.
-        re.compile(r"(^|[;&|\n(`]\s*)sudo\b"),
+        # or a subshell / command-substitution opener; optionally behind a
+        # program that runs it (``env sudo``) or spelled as a path.
+        re.compile(r"(^|[;&|\n(`{])[ \t]*+" + _RUN_PREFIX + r"(/[^\s;&|]*/)?sudo(?![\w.-])"),
         "medium",
         "elevated privilege",
         fail_closed=True,
@@ -154,6 +175,15 @@ RULES: list[RiskRule] = [
         "stops and removes a running stack's containers",
     ),
     RiskRule(
+        "docker-volume-delete",
+        re.compile(
+            r"\bdocker\s+(volume\s+(rm|remove|prune)\b"
+            r"|system\s+prune\b[^\n;&|]*\s--volumes\b)"
+        ),
+        "high",
+        "deletes Docker volumes together with their data",
+    ),
+    RiskRule(
         "volume-restore",
         re.compile(r"\brestore-volume\.sh\b"),
         "high",
@@ -164,13 +194,16 @@ RULES: list[RiskRule] = [
 
 # File-edit rules, matched against a normalized path rather than a command
 # (the hook proposes Edit/Write/MultiEdit/NotebookEdit targets here). First
-# match wins.
+# match wins. ``classify`` applies the same rules to shell commands that may
+# write to these locations; see ``protected_paths``.
 PATH_RULES: list[RiskRule] = [
     RiskRule(
         "guard-config-edit",
         re.compile(r"(^|/)\.claude/(settings(\.local)?\.json$|hooks/)"),
         "high",
         "edits the coding agent's own governance hook configuration",
+        # Otherwise the agent could switch its guard off by waiting.
+        fail_closed=True,
     ),
     RiskRule(
         "frozen-core-edit",
@@ -209,29 +242,45 @@ def classify(command: str, cwd: str | None = None) -> RiskMatch | None:
 
     Text the shell never executes (comments, data heredocs, commit messages,
     search patterns) is masked first; see ``inert_text``.
+
+    A command that matches no command rule is still held, under the matching
+    file-edit rule, when it may write to a protected location. That check reads
+    the unmasked command, since masking can hide a quoted path.
     """
-    command = mask_inert_text(command)
+    masked = mask_inert_text(command)
     for rule in RULES:
-        if not rule.pattern.search(command):
+        if not rule.pattern.search(masked):
             continue
-        if rule.refine is not None and not rule.refine(command, cwd):
+        if rule.refine is not None and not rule.refine(masked, cwd):
             continue
         return RiskMatch(rule=rule)
+    name = protected_write(command, cwd, _path_rule_name)
+    if name is not None:
+        return RiskMatch(rule=next(r for r in PATH_RULES if r.name == name))
     return None
+
+
+def _path_rule_name(path: str) -> str | None:
+    match = classify_path(path)
+    return match.rule.name if match else None
 
 
 def fail_closed(command: str, cwd: str | None = None) -> bool:
     """True if ANY fail-closed rule matches ``command`` -- not only the first
     match ``classify`` reports, so ``sudo rm -rf x`` (classified as
-    recursive-delete) still fails closed."""
-    command = mask_inert_text(command)
+    recursive-delete) still fails closed. The same holds for a shell write to
+    a location whose file-edit rule fails closed."""
+    masked = mask_inert_text(command)
     for rule in RULES:
-        if not rule.fail_closed or not rule.pattern.search(command):
+        if not rule.fail_closed or not rule.pattern.search(masked):
             continue
-        if rule.refine is not None and not rule.refine(command, cwd):
+        if rule.refine is not None and not rule.refine(masked, cwd):
             continue
         return True
-    return False
+    return any(
+        protected_write(command, cwd, _path_rule_name, only=rule.name)
+        for rule in PATH_RULES if rule.fail_closed
+    )
 
 
 def classify_path(file_path: str) -> RiskMatch | None:
