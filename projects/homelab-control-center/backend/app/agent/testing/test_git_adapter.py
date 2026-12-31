@@ -86,6 +86,27 @@ def test_create_duplicate_tag_fails_cleanly(repo):
     assert result.status == "failed"
 
 
+@pytest.mark.parametrize("operation", ["create", "remove"])
+@pytest.mark.parametrize("target", ["--list", "--delete", "-l", "-d", "-fproof-4", "--"])
+def test_option_like_target_is_rejected(repo, operation, target):
+    """git would read these as options and could exit 0 without touching a
+    tag, so a no-op would be reported as a completed mutation."""
+    adapter = GitTagAdapter(repo)
+    adapter.execute(
+        ExecutionRequest(authorization_id="a", action_id="b", target="keep", operation="create")
+    )
+    result = adapter.execute(
+        ExecutionRequest(authorization_id="a", action_id="b", target=target, operation=operation)
+    )
+    assert result.success is False
+    assert result.status == "failed"
+    assert "must not start with '-'" in result.message
+    tags = subprocess.run(
+        ["git", "tag", "--list"], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.split()
+    assert tags == ["keep"]
+
+
 def test_unsupported_operation_fails_cleanly(repo):
     adapter = GitTagAdapter(repo)
     result = adapter.execute(
