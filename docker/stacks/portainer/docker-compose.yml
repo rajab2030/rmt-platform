@@ -5,8 +5,8 @@ services:
     restart: unless-stopped
 
     ports:
-      - "9443:9443"
-      - "9000:9000"
+      - "127.0.0.1:9443:9443"
+      - "127.0.0.1:9000:9000"
 
     volumes:
       - lab_portainer_data:/data
