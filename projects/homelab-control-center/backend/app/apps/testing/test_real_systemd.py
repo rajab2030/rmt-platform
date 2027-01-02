@@ -93,6 +93,46 @@ def test_real_service_lifecycle_without_docker(tmp_path, monkeypatch):
         domain.register_apps_domain()
 
 
+def test_real_service_with_a_missing_program_says_so(tmp_path, monkeypatch):
+    unit = f"appcheck-{uuid.uuid4().hex[:8]}.service"
+    unit_dir = Path(os.environ["XDG_RUNTIME_DIR"]) / "systemd" / "user"
+    unit_dir.mkdir(parents=True, exist_ok=True)
+    unit_file = unit_dir / unit
+    unit_file.write_text(
+        "[Service]\nExecStart=/nonexistent/node server.js\n"
+        "Restart=always\nRestartSec=30\n[Install]\nWantedBy=default.target\n"
+    )
+    config = tmp_path / "apps.toml"
+    config.write_text(
+        f'[apps.demo]\nname = "Demo"\nunit = "{unit}"\n'
+        'health_url = "http://127.0.0.1:9/"\n'
+    )
+    monkeypatch.setenv("RMT_APPS_CONFIG", str(config))
+    monkeypatch.setenv("RMT_VERIFY_OBSERVE_TIMEOUT_S", "3")
+    ratelimit.reset()
+    client = TestClient(app)
+    try:
+        _systemctl("daemon-reload")
+        domain.register_apps_domain()
+        client.post("/apps/demo/start")
+        shown = client.get("/apps").json()[0]
+        assert shown["state"] == "failed", shown
+        assert shown["retrying"] is True
+        assert shown["reason"] == {"code": "program_missing", "value": "/nonexistent/node"}
+        assert shown["warnings"] == [{"code": "autostart_off", "value": unit}]
+
+        stopped = client.post("/apps/demo/stop").json()
+        assert stopped["verification"] == "verified_success", stopped
+    finally:
+        subprocess.run(["systemctl", "--user", "stop", unit], check=False)
+        unit_file.unlink(missing_ok=True)
+        subprocess.run(["systemctl", "--user", "reset-failed", unit], check=False,
+                       capture_output=True)
+        _systemctl("daemon-reload")
+        monkeypatch.delenv("RMT_APPS_CONFIG")
+        domain.register_apps_domain()
+
+
 @pytest.mark.skipif(
     os.environ.get("GITHUB_ACTIONS") != "true",
     reason="installs a real background service; only on throwaway CI machines",

@@ -22,7 +22,7 @@ def test_budget_routes_require_auth_and_attribute_principals(
         "organization_name": "Example Org",
         "budget_name": "Operations",
         "period_start": "2026-01-01",
-        "period_end": "2026-12-31",
+        "period_end": "2099-12-31",
         "currency": "USD",
         "allocation_minor": 2000,
         "owner_principal": "owner",

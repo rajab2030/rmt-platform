@@ -7,6 +7,8 @@
     unit = "parlez-trial.service"
     health_url = "http://127.0.0.1:3300/login"
     url = "http://127.0.0.1:3300/"        # optional: the "open" link
+    backup_unit = "parlez-backup.service"                 # optional
+    backup_files = "~/parlez-backups/parlez_live-*.dump"  # optional
 
 Nothing outside this file can be started or stopped: the API accepts an
 application id, never a unit name. An invalid file stops RMT from starting
@@ -23,7 +25,7 @@ _APP_ID = re.compile(r"[a-z][a-z0-9-]{0,39}")
 _UNIT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@-]{0,120}\.service")
 _LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 _REQUIRED = {"name", "unit", "health_url"}
-_ALLOWED = _REQUIRED | {"url"}
+_ALLOWED = _REQUIRED | {"url", "backup_unit", "backup_files"}
 
 
 class AppsConfigError(RuntimeError):
@@ -37,6 +39,8 @@ class AppSpec:
     unit: str
     health_url: str
     url: str | None = None
+    backup_unit: str | None = None
+    backup_files: str | None = None
 
 
 def _fail(message: str):
@@ -87,6 +91,10 @@ def parse_apps(data: dict) -> dict[str, AppSpec]:
         _check_url(app_id, "health_url", entry["health_url"], loopback=True)
         if "url" in entry:
             _check_url(app_id, "url", entry["url"], loopback=False)
+        if "backup_unit" in entry and not _UNIT.fullmatch(entry["backup_unit"]):
+            _fail(f"{app_id}.backup_unit must be a plain <name>.service unit name")
+        if "backup_files" in entry and not entry["backup_files"].startswith(("/", "~/")):
+            _fail(f"{app_id}.backup_files must start with / or ~/")
         specs[app_id] = AppSpec(app_id=app_id, **entry)
     return specs
 

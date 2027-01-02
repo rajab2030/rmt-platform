@@ -4,9 +4,13 @@
 # unit        the application's systemd *user* service
 # health_url  an address on this machine that answers when the app works
 # url         optional: the link shown next to the application
+# backup_unit   optional: the service that backs it up; RMT warns when it failed
+# backup_files  optional: where the backups are; RMT warns when none is recent
 
 [apps.parlez]
 name = "Parlez"
 unit = "parlez.service"
-health_url = "http://127.0.0.1:3200/login"
+health_url = "http://127.0.0.1:3200/api/health"
 url = "http://127.0.0.1:3200/"
+backup_unit = "parlez-backup.service"
+backup_files = "~/parlez-backups/parlez_live-*.dump"

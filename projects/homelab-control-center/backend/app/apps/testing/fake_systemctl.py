@@ -64,7 +64,9 @@ def start():
 if verb == "show":
     pid = data.get("pid")
     active = "active" if alive(pid) else ("failed" if pid else "inactive")
-    print(f"LoadState=loaded\nActiveState={active}\nSubState=x\nResult=exit-code")
+    props = {"LoadState": "loaded", "ActiveState": active, "SubState": "x",
+             "Result": "exit-code", "UnitFileState": "enabled", **data.get("props", {})}
+    print("\n".join(f"{k}={v}" for k, v in props.items()))
     print(f"StateChangeTimestamp=\nInvocationID={data.get('inv', '')}")
     sys.exit(0)
 if data.get("refuse"):

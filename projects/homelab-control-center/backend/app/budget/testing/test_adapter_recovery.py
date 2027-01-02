@@ -17,7 +17,7 @@ def _approved_action():
             organization_name="Adapter Org",
             budget_name="Adapter Budget",
             period_start="2026-01-01",
-            period_end="2026-12-31",
+            period_end="2099-12-31",
             currency="USD",
             allocation_minor=2000,
             owner_principal="owner",

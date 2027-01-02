@@ -1,16 +1,19 @@
 """Application runtime: config boundary, lifecycle, honest state, evidence."""
 import json
 import os
+import re
 import signal
 import socket
 import sys
+import time
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.apps import domain, runtime
-from app.apps.config import AppsConfigError, load_apps, parse_apps
+from app.apps.config import AppsConfigError, AppSpec, load_apps, parse_apps
+from app.apps.warnings import warnings_for
 from app.core.intelligence.actions.models import ActionRequest, ActionType
 from app.core.intelligence.actions.service import execute_governed_action
 from app.core.intelligence.execution.adapters.registry import adapter_registry
@@ -147,8 +150,8 @@ def test_process_up_but_not_answering_is_not_running(host, client, monkeypatch):
 def test_error_page_is_not_healthy(host, client):
     client.post("/apps/demo/start")
     base = f"http://127.0.0.1:{host.port}"
-    assert runtime.answers(f"{base}/")
-    assert not runtime.answers(f"{base}/missing")
+    assert runtime.health_problem(f"{base}/") is None
+    assert runtime.health_problem(f"{base}/missing") == runtime.Reason("error_page", "404")
 
 
 def test_failed_command_is_reported_with_evidence(host, client):
@@ -165,6 +168,113 @@ def test_restart_that_did_nothing_is_a_failure(host, client):
     host.set(restart_is_noop=True)
     result = client.post("/apps/demo/restart").json()
     assert result["success"] is False
+
+
+# --- reasons and warnings --------------------------------------------------
+
+
+def _failed_with(host, **props):
+    host.set(props={"ActiveState": "failed", "Result": "exit-code", **props})
+
+
+@pytest.mark.parametrize(
+    "props, reason",
+    [
+        (
+            {"ExecMainStatus": "203",
+             "ExecStart": "{ path=/nonexistent/node ; argv[]=/nonexistent/node x ; }"},
+            {"code": "program_missing", "value": "/nonexistent/node"},
+        ),
+        (
+            {"ExecMainStatus": "203", "ExecStart": "{ path=/bin/sh ; argv[]=/bin/sh ; }",
+             "ExecStartPre": "{ path=/nonexistent/pre ; argv[]=/nonexistent/pre ; }"},
+            {"code": "program_missing", "value": "/nonexistent/pre"},
+        ),
+        ({"ExecMainStatus": "203", "ExecStart": "{ path=/bin/sh ; }"},
+         {"code": "cannot_run", "value": ""}),
+        ({"ExecMainStatus": "127"}, {"code": "program_missing", "value": ""}),
+        ({"ExecMainStatus": "200", "WorkingDirectory": "/gone"},
+         {"code": "folder_missing", "value": "/gone"}),
+        ({"ExecMainStatus": "3"}, {"code": "exit_code", "value": "3"}),
+        ({"Result": "oom-kill"}, {"code": "out_of_memory", "value": ""}),
+        ({"Result": "signal"}, {"code": "crashed", "value": ""}),
+        ({"Result": "resources"}, {"code": "setup_file_missing", "value": ""}),
+    ],
+)
+def test_failure_says_why(host, client, props, reason):
+    _failed_with(host, **props)
+    shown = client.get("/apps").json()[0]
+    assert (shown["state"], shown["reason"], shown["retrying"]) == ("failed", reason, False)
+
+
+def test_an_app_that_keeps_failing_is_not_shown_as_starting(host, client):
+    _failed_with(host, ActiveState="activating", SubState="auto-restart", ExecMainStatus="1")
+    shown = client.get("/apps").json()[0]
+    assert shown["state"] == "failed"
+    assert shown["retrying"] is True
+
+
+def test_app_can_name_the_part_that_is_down(host, client, monkeypatch):
+    monkeypatch.setenv("RMT_VERIFY_OBSERVE_TIMEOUT_S", "0")
+    program = (
+        "import http.server as h\n"
+        "class H(h.BaseHTTPRequestHandler):\n"
+        "    def do_GET(s):\n"
+        "        s.send_response(503); s.end_headers()\n"
+        "        s.wfile.write(b'{\"problem\": \"database\"}')\n"
+        f"h.HTTPServer(('127.0.0.1', {host.port}), H).serve_forever()\n"
+    )
+    host.set(cmd=[sys.executable, "-c", program])
+    client.post("/apps/demo/start")
+    for _ in range(50):
+        shown = client.get("/apps").json()[0]
+        if shown["reason"] != {"code": "no_answer", "value": ""}:
+            break
+        time.sleep(0.1)
+    assert shown["state"] == "not_responding"
+    assert shown["reason"] == {"code": "app_problem", "value": "database"}
+
+
+def test_warns_when_app_will_not_start_with_the_computer(host, client):
+    assert client.get("/apps").json()[0]["warnings"] == []
+    host.set(props={"UnitFileState": "disabled"})
+    assert client.get("/apps").json()[0]["warnings"] == [
+        {"code": "autostart_off", "value": "demo.service"}
+    ]
+
+
+def test_backup_warnings(host):
+    spec = AppSpec("demo", "Demo", "demo.service", "http://127.0.0.1:1/",
+                   backup_unit="demo-backup.service",
+                   backup_files=str(host.root / "backup-*.dump"))
+
+    def codes():
+        return [w["code"] for w in warnings_for(spec, runtime.AppState("running"))]
+
+    assert codes() == ["backup_not_installed"]
+    unit = host.root / "demo-backup.service.json"
+    unit.write_text(json.dumps({"props": {"ActiveState": "failed"}}))
+    assert codes() == ["backup_failed"]
+    unit.write_text(json.dumps({}))
+    assert codes() == ["backup_none"]
+    dump = host.root / "backup-1.dump"
+    dump.touch()
+    assert codes() == ["backup_none"]  # an empty file is not a backup
+    dump.write_text("data")
+    assert codes() == []
+    old = time.time() - 3 * 24 * 3600
+    os.utime(dump, (old, old))
+    assert codes() == ["backup_old"]
+
+
+def test_page_has_words_for_every_reason_and_warning():
+    folder = Path(runtime.__file__).parent
+    page = (folder / "page.html").read_text()
+    source = (folder / "runtime.py").read_text() + (folder / "warnings.py").read_text()
+    codes = set(re.findall(r'Reason\("([a-z_]+)"', source))
+    assert len(codes) > 10
+    for code in codes:
+        assert page.count(f"{code}:") == 2, f"{code} needs Arabic and English text"
 
 
 # --- nothing runs outside the list ---------------------------------------
@@ -257,6 +367,8 @@ def test_off_by_default(monkeypatch, client):
         {"name": ""},
         {"name": 5},
         {"extra": "x"},
+        {"backup_unit": "../x.service"},
+        {"backup_files": "relative/*.dump"},
     ],
 )
 def test_invalid_config_is_refused(change):
