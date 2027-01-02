@@ -26,11 +26,17 @@ The first run creates `~/.config/rmt/apps.toml`. Each application is a few lines
 [apps.parlez]
 name = "Parlez"
 unit = "parlez.service"
-health_url = "http://127.0.0.1:3200/login"
+health_url = "http://127.0.0.1:3200/api/health"
 url = "http://127.0.0.1:3200/"
+backup_unit = "parlez-backup.service"                 # optional
+backup_files = "~/parlez-backups/parlez_live-*.dump"  # optional
 ```
 
 `health_url` must be on this computer and answer when the application works.
+Use an address that also checks the application's database, if it has one: a
+login page often opens without it. An application can name what is wrong by
+answering with an error status and `{"problem": "database"}`.
+
 Run `install` again after a change (or restart RMT, if you start it by hand).
 An invalid file is refused with the reason.
 
@@ -43,9 +49,22 @@ An invalid file is refused with the reason.
 | Stopped / Stopped by an error | The service is down |
 | Not installed / Could not check | RMT refuses to act |
 
+When an application is down, the page says why in plain words, for example
+"A program it needs is missing on this computer: /usr/bin/node".
+
+It also warns when an application will not start by itself after a restart,
+when its last backup failed, and when its newest backup is over 48 hours old
+(the last two only if you set `backup_unit` and `backup_files`).
+
 Every button goes through RMT's governed path: checked against the list,
 recorded, run, then compared with what is really happening. "Done" appears
 only when that check passed.
+
+## Before a big system upgrade
+
+Moving to a new Pop!_OS or Ubuntu release can remove programs that came from
+other sources, such as Node.js, PostgreSQL or Tailscale. Make a backup first.
+Afterwards open the RMT page: it shows what is missing.
 
 ## Limits
 

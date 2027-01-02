@@ -22,6 +22,7 @@ button,.open{font:inherit;min-height:44px;padding:.4rem 1.1rem;border-radius:8px
 button:hover:not(:disabled),.open:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 input{font:inherit;width:100%;min-height:44px;padding:.4rem .7rem;border:1px solid var(--mute);border-radius:8px;background:var(--bg);color:var(--ink);margin:.4rem 0 .8rem}
+.why{margin:.5rem 0 0;overflow-wrap:anywhere}code{display:block;margin:.3rem 0 0;overflow-wrap:anywhere}.warn{margin:.5rem 0 0;color:var(--wait);overflow-wrap:anywhere}
 #msg{min-height:1.6em;font-weight:600}
 </style>
 </head>
@@ -36,15 +37,22 @@ input{font:inherit;width:100%;min-height:44px;padding:.4rem .7rem;border:1px sol
 const T={ar:{title:"تطبيقاتي",lang:"English",token:"مفتاح الدخول إلى RMT",enter:"دخول",start:"تشغيل",stop:"إيقاف",restart:"إعادة تشغيل",open:"فتح",
 running:"يعمل",stopped:"متوقف",starting:"يبدأ",stopping:"يتوقف",failed:"توقف بسبب خطأ",not_responding:"مفتوح لكنه لا يستجيب",not_installed:"غير مثبت",unknown:"تعذّر الفحص",
 none:"لا توجد تطبيقات مسجلة بعد. أضفها في ملف apps.toml ثم أعد تشغيل RMT.",bad:"المفتاح غير صحيح.",net:"RMT لا يستجيب. تأكد أنه يعمل.",
-busy:"جارٍ التنفيذ…",done:"تم، وتأكد RMT من النتيجة.",unsure:"نُفّذ الأمر، لكن النتيجة ليست كما هو متوقع.",fail:"لم ينجح: ",sure:n=>`إيقاف ${n}؟ سينقطع عن كل من يستخدمه الآن.`},
+busy:"جارٍ التنفيذ…",done:"تم، وتأكد RMT من النتيجة.",unsure:"نُفّذ الأمر، لكن النتيجة ليست كما هو متوقع.",fail:"لم ينجح: ",sure:n=>`إيقاف ${n}؟ سينقطع عن كل من يستخدمه الآن.`,
+retrying:"يحاول التشغيل من جديد تلقائيًا، لكنه يفشل كل مرة.",database:"قاعدة البيانات",
+why:{program_missing:v=>v?`برنامج يحتاجه غير موجود على هذا الجهاز: ${v}`:"برنامج يحتاجه غير موجود على هذا الجهاز.",folder_missing:v=>`مجلد التطبيق غير موجود: ${v}`,cannot_run:()=>"النظام لا يستطيع تشغيل برنامجه.",setup_file_missing:()=>"ملف من ملفات إعداده غير موجود أو لا يمكن قراءته.",out_of_memory:()=>"أوقفه النظام لأن الذاكرة امتلأت.",timeout:()=>"استغرق وقتًا أطول من المسموح.",crashed:()=>"انهار البرنامج أو أُغلق بالقوة.",exit_code:v=>`توقف البرنامج بخطأ رقم ${v}. التفاصيل في سجله.`,no_answer:()=>"البرنامج مفتوح، لكنه لا يجيب.",error_page:v=>`التطبيق يجيب بخطأ رقم ${v}.`,app_problem:v=>`التطبيق مفتوح، لكن هذا الجزء لا يعمل: ${v}`},
+warn:{autostart_off:()=>`لن يعمل وحده بعد إعادة تشغيل الجهاز. لتفعيل ذلك، انسخ هذا الأمر إلى الطرفية:`,backup_failed:()=>"فشلت آخر نسخة احتياطية.",backup_not_installed:v=>`خدمة النسخ الاحتياطي غير مثبتة: ${v}`,backup_none:()=>"لا توجد أي نسخة احتياطية.",backup_old:v=>`آخر نسخة احتياطية قديمة: ${v}`}},
 en:{title:"My applications",lang:"العربية",token:"RMT access key",enter:"Sign in",start:"Start",stop:"Stop",restart:"Restart",open:"Open",
 running:"Running",stopped:"Stopped",starting:"Starting",stopping:"Stopping",failed:"Stopped by an error",not_responding:"Open but not responding",not_installed:"Not installed",unknown:"Could not check",
 none:"No applications yet. Add one to apps.toml, then restart RMT.",bad:"That key is not correct.",net:"RMT is not answering. Check that it is running.",
-busy:"Working…",done:"Done, and RMT checked the result.",unsure:"The command ran, but the result is not what was expected.",fail:"It did not work: ",sure:n=>`Stop ${n}? Everyone using it will be disconnected.`}};
+busy:"Working…",done:"Done, and RMT checked the result.",unsure:"The command ran, but the result is not what was expected.",fail:"It did not work: ",sure:n=>`Stop ${n}? Everyone using it will be disconnected.`,
+retrying:"It keeps trying to start again, and fails each time.",database:"the database",
+why:{program_missing:v=>v?`A program it needs is missing on this computer: ${v}`:"A program it needs is missing on this computer.",folder_missing:v=>`Its folder is missing: ${v}`,cannot_run:()=>"The system cannot run its program.",setup_file_missing:()=>"One of its setup files is missing or cannot be read.",out_of_memory:()=>"The system stopped it because memory was full.",timeout:()=>"It took longer than allowed.",crashed:()=>"The program crashed or was forced to close.",exit_code:v=>`The program stopped with error ${v}. Its log has the details.`,no_answer:()=>"The program is open but does not answer.",error_page:v=>`The application answers with error ${v}.`,app_problem:v=>`The application is open, but this part is not working: ${v}`},
+warn:{autostart_off:()=>`It will not start by itself after a restart. To change that, run this in a terminal:`,backup_failed:()=>"The last backup failed.",backup_not_installed:v=>`The backup service is not installed: ${v}`,backup_none:()=>"There is no backup at all.",backup_old:v=>`The latest backup is old: ${v}`}}};
 const $=id=>document.getElementById(id);
 const mem=(k,v)=>{try{if(v===undefined)return sessionStorage.getItem(k);v===null?sessionStorage.removeItem(k):sessionStorage.setItem(k,v)}catch{return null}};
 let lang=mem("lang")||(navigator.language.startsWith("ar")?"ar":"en"),token=mem("token")||"",list=null,busy=false;
 const t=k=>T[lang][k],say=m=>$("msg").textContent=m;
+const ltr=v=>"\u2066"+v+"\u2069"; // keeps paths readable inside Arabic text
 function el(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
 function draw(){
   document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";
@@ -54,10 +62,13 @@ function draw(){
   $("apps").replaceChildren(...list.map(a=>{
     const up=["running","not_responding","starting"].includes(a.state),blocked=["unknown","not_installed"].includes(a.state);
     const b=(op,off)=>el("button",{type:"button",textContent:t(op),disabled:busy||blocked||off,onclick:()=>act(a,op)});
-    const row=el("div",{className:"row"},b("start",up),b("stop",!up),b("restart",!up));
+    const row=el("div",{className:"row"},b("start",up),b("stop",!up&&!a.retrying),b("restart",!up));
     if(a.url&&a.state==="running")row.append(el("a",{className:"open",href:a.url,target:"_blank",rel:"noopener",textContent:t("open")}));
     const s=el("section",{},el("div",{className:"top"},el("h2",{textContent:a.name}),el("span",{className:"state "+a.state,textContent:t(a.state)||a.state})));
-    if(a.detail)s.append(el("p",{className:"note",dir:"ltr",textContent:a.detail}));
+    const why=a.reason&&t("why")[a.reason.code],v=a.reason&&(a.reason.value==="database"?t("database"):a.reason.value&&ltr(a.reason.value));
+    if(why)s.append(el("p",{className:"why",dir:"auto",textContent:why(v)}));else if(a.detail)s.append(el("p",{className:"note",dir:"ltr",textContent:a.detail}));
+    if(a.retrying)s.append(el("p",{className:"why",textContent:t("retrying")}));
+    for(const w of a.warnings||[]){const say=t("warn")[w.code];if(say)s.append(el("p",{className:"warn",dir:"auto",textContent:"⚠ "+say(ltr(w.value))}));if(w.code==="autostart_off")s.append(el("code",{dir:"ltr",textContent:"systemctl --user enable "+w.value}))}
     s.append(row);return s}));
 }
 async function call(path,method="GET"){
@@ -66,7 +77,7 @@ async function call(path,method="GET"){
   const body=await r.json();if(!r.ok)throw Error(typeof body.detail==="string"?body.detail:r.status);return body}
 async function load(quiet){
   if(busy)return;
-  try{const d=await call("");if(d&&!busy){const key=l=>JSON.stringify((l||[]).map(a=>[a.id,a.state]));const changed=key(d)!==key(list);list=d;$("login").hidden=true;if(!quiet||changed||$("msg").textContent===t("net"))say("");if(!quiet||changed)draw()}}catch{say(t("net"))}}
+  try{const d=await call("");if(d&&!busy){const key=l=>JSON.stringify((l||[]).map(a=>[a.id,a.state,a.reason,a.retrying,a.warnings]));const changed=key(d)!==key(list);list=d;$("login").hidden=true;if(!quiet||changed||$("msg").textContent===t("net"))say("");if(!quiet||changed)draw()}}catch{say(t("net"))}}
 async function act(a,op){
   if(op==="stop"&&!confirm(t("sure")(a.name)))return;
   busy=true;say(t("busy"));draw();

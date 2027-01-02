@@ -52,10 +52,12 @@ if [ ! -f "$conf/apps.toml" ]; then
 fi
 [ -s "$conf/key" ] || "$python" -c 'import secrets; print(secrets.token_urlsafe(32))' > "$conf/key"
 
-# The environment is rebuilt only when the pinned package list changes.
+# The environment is rebuilt when the pinned package list changes, or when it
+# no longer works: a system upgrade can replace the Python it was made with.
 venv="$data/venv"
-if ! cmp -s "$backend/requirements.lock.txt" "$venv/installed.lock"; then
-  echo "Preparing Python packages (first run only)..."
+if ! cmp -s "$backend/requirements.lock.txt" "$venv/installed.lock" \
+  || ! "$venv/bin/python" -c 'import fastapi, uvicorn' 2>/dev/null; then
+  echo "Preparing Python packages (first run, or after an update)..."
   "$python" -m venv --clear "$venv" || fail "could not create a Python environment; try: sudo apt install python3-venv"
   "$venv/bin/pip" install --quiet --disable-pip-version-check -r "$backend/requirements.lock.txt"
   cp "$backend/requirements.lock.txt" "$venv/installed.lock"
